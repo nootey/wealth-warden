@@ -3250,11 +3250,36 @@ func (s *TransactionService) GetTemplateSummary(ctx context.Context, userID int6
 		checkingIDs = append(checkingIDs, a.ID)
 	}
 
+	actuals, err := s.repo.GetFlowTotalsByTemplate(ctx, nil, userID, checkingIDs, monthStart, monthEnd)
+	if err != nil {
+		return nil, err
+	}
+	// A transfer between two checking accounts posts both legs here, so its outflow leg alone stands for the run.
+	outflows := make(map[int64]bool)
+	for _, a := range actuals {
+		if a.TemplateID != nil && a.Direction == models.TxnDirectionExpense {
+			outflows[*a.TemplateID] = true
+		}
+	}
+	posted := make(map[int64]decimal.Decimal)
+	for _, a := range actuals {
+		if a.TemplateID == nil || (a.Direction == models.TxnDirectionIncome && outflows[*a.TemplateID]) {
+			continue
+		}
+		posted[*a.TemplateID] = posted[*a.TemplateID].Add(a.Total)
+	}
+
 	summary := &models.TemplateSummary{}
 	projectedIDs := make(map[int64]bool)
 	for _, t := range templates {
 		isTransfer := t.TemplateType == "transfer"
 		isExpense := t.Direction != nil && *t.Direction == "expense"
+
+		fromChecking := checking[t.AccountID]
+		toChecking := isTransfer && t.ToAccountID != nil && checking[*t.ToAccountID]
+		if !fromChecking && !toChecking {
+			continue
+		}
 
 		isOneOff := t.MaxRuns != nil && *t.MaxRuns == 1
 
@@ -3297,19 +3322,17 @@ func (s *TransactionService) GetTemplateSummary(ctx context.Context, userID int6
 			continue
 		}
 
+		monthly, thisMonth := &summary.MonthlyIncome, &summary.ThisMonthIncome
 		switch {
-		case isTransfer && recurring:
-			summary.MonthlyTransfer = summary.MonthlyTransfer.Add(amount)
 		case isTransfer:
-			summary.ThisMonthTransfer = summary.ThisMonthTransfer.Add(amount)
-		case isExpense && recurring:
-			summary.MonthlyExpense = summary.MonthlyExpense.Add(amount)
+			monthly, thisMonth = &summary.MonthlyTransfer, &summary.ThisMonthTransfer
 		case isExpense:
-			summary.ThisMonthExpense = summary.ThisMonthExpense.Add(amount)
-		case recurring:
-			summary.MonthlyIncome = summary.MonthlyIncome.Add(amount)
-		default:
-			summary.ThisMonthIncome = summary.ThisMonthIncome.Add(amount)
+			monthly, thisMonth = &summary.MonthlyExpense, &summary.ThisMonthExpense
+		}
+		if recurring {
+			*monthly = monthly.Add(amount)
+		} else {
+			*thisMonth = thisMonth.Add(amount)
 		}
 
 		// A closed month's net comes from its rows alone.
@@ -3318,20 +3341,19 @@ func (s *TransactionService) GetTemplateSummary(ctx context.Context, userID int6
 		}
 		projectedIDs[t.ID] = true
 
+		// A monthly template that already ran counts what it posted, and the gap from its usual amount is this month's alone.
+		if ran, ok := posted[t.ID]; ok && recurring && t.Frequency == "monthly" {
+			*thisMonth = thisMonth.Add(ran.Sub(amount))
+			amount = ran
+		}
+
 		// Transfers between two checking accounts cancel out, so only the ones crossing in or out move the net.
-		fromChecking := checking[t.AccountID]
-		toChecking := isTransfer && t.ToAccountID != nil && checking[*t.ToAccountID]
 		switch {
 		case isExpense && fromChecking, isTransfer && fromChecking && !toChecking:
 			summary.ProjectedNet = summary.ProjectedNet.Sub(amount)
 		case !isExpense && !isTransfer && fromChecking, isTransfer && toChecking && !fromChecking:
 			summary.ProjectedNet = summary.ProjectedNet.Add(amount)
 		}
-	}
-
-	actuals, err := s.repo.GetFlowTotalsByTemplate(ctx, nil, userID, checkingIDs, monthStart, monthEnd)
-	if err != nil {
-		return nil, err
 	}
 
 	currentTotals := map[models.TransactionDirection]*decimal.Decimal{
@@ -3351,6 +3373,19 @@ func (s *TransactionService) GetTemplateSummary(ctx context.Context, userID int6
 			summary.ProjectedNet = summary.ProjectedNet.Sub(a.Total)
 		} else {
 			summary.ProjectedNet = summary.ProjectedNet.Add(a.Total)
+		}
+
+		// Those runs still happened this month, so they show beside the templates still to run.
+		if a.TemplateID == nil || isPastMonth || (a.Direction == models.TxnDirectionIncome && outflows[*a.TemplateID]) {
+			continue
+		}
+		switch {
+		case a.TransactionType == models.TxnTypeTransfer:
+			summary.ThisMonthTransfer = summary.ThisMonthTransfer.Add(a.Total)
+		case a.Direction == models.TxnDirectionExpense:
+			summary.ThisMonthExpense = summary.ThisMonthExpense.Add(a.Total)
+		default:
+			summary.ThisMonthIncome = summary.ThisMonthIncome.Add(a.Total)
 		}
 	}
 

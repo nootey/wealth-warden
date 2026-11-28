@@ -227,7 +227,7 @@ const pieOptions = computed(() => ({
 
 <template>
   <section
-    class="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]"
+    class="flex flex-col gap-3.5 rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]"
   >
     <div class="flex flex-col gap-3">
       <div class="flex flex-col gap-1">

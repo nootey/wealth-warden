@@ -4227,10 +4227,10 @@ func (s *TransactionServiceTestSuite) TestFetchTransactionsPaginated_CursorWalk(
 	tests.AssertCursorWalk(&s.ServiceIntegrationSuite, models.TransactionSort, utils.PaginationParams{Filters: byCategory}, fetch)
 }
 
-// Current totals cover this month's live ledger rows on checking accounts only. Projected net
-// is the checking projection plus every checking row or transfer leg that no recurring template
-// already covers. A past month counts only what its templates actually ran, and its net
-// matches its rows.
+// Every total covers checking accounts only, and templates that already ran this month count what
+// they posted. Projected net is the checking projection plus every checking row or transfer leg
+// that no recurring template already covers. A past month counts only what its templates
+// actually ran, and its net matches its rows.
 func (s *TransactionServiceTestSuite) TestGetTemplateSummary_CheckingTotalsAndNet() {
 	svc := s.TC.App.TransactionService
 	accSvc := s.TC.App.AccountService
@@ -4255,6 +4255,7 @@ func (s *TransactionServiceTestSuite) TestGetTemplateSummary_CheckingTotalsAndNe
 	checkingID := newAccount("Summary Checking", 1)
 	secondCheckingID := newAccount("Summary Checking 2", 1)
 	savingsID := newAccount("Summary Savings", 2)
+	secondSavingsID := newAccount("Summary Savings 2", 2)
 
 	insert := func(accountID int64, direction models.TransactionDirection, amount int64, date time.Time) int64 {
 		res, err := svc.InsertTransaction(s.Ctx, userID, &models.TransactionReq{
@@ -4295,13 +4296,17 @@ func (s *TransactionServiceTestSuite) TestGetTemplateSummary_CheckingTotalsAndNe
 	rentID := newTemplate("Rent", "transaction", checkingID, nil, &expense, 1000, nil)
 	toSavingsID := newTemplate("To savings", "transfer", checkingID, &savingsID, nil, 500, nil)
 	newTemplate("Savings fee", "transaction", savingsID, nil, &expense, 200, nil)
+	newTemplate("Savings interest", "transaction", savingsID, nil, &income, 20, nil)
+	newTemplate("Savings sweep", "transfer", savingsID, &secondSavingsID, nil, 30, nil)
 	repairID := newTemplate("Car repair", "transaction", checkingID, nil, &expense, 250, &once)
+	moveID := newTemplate("Move to second checking", "transfer", checkingID, &secondCheckingID, nil, 60, &once)
 
 	// The salary run is covered by its recurring projection. The one-off repair deactivates
 	// after its run, so its row is no longer projected and must count as spent.
 	s.Require().NoError(svc.ExecuteTemplateEarly(s.Ctx, userID, salaryID))
 	s.Require().NoError(svc.ExecuteTemplateEarly(s.Ctx, userID, repairID))
 	s.Require().NoError(svc.ExecuteTemplateEarly(s.Ctx, userID, toSavingsID))
+	s.Require().NoError(svc.ExecuteTemplateEarly(s.Ctx, userID, moveID))
 
 	transfer := func(sourceID, destinationID int64, amount int64) {
 		_, err := svc.InsertTransfer(s.Ctx, userID, &models.TransferReq{
@@ -4316,6 +4321,18 @@ func (s *TransactionServiceTestSuite) TestGetTemplateSummary_CheckingTotalsAndNe
 	transfer(savingsID, checkingID, 100)
 	transfer(checkingID, secondCheckingID, 70)
 
+	insertRun := func(templateID, amount int64, date time.Time) {
+		_, err := svc.InsertTransaction(s.Ctx, userID, &models.TransactionReq{
+			AccountID:  checkingID,
+			Direction:  expense,
+			Amount:     decimal.NewFromInt(amount),
+			TxnDate:    date,
+			TemplateID: &templateID,
+		})
+		s.Require().NoError(err)
+	}
+	insertRun(rentID, 980, today)
+
 	insert(checkingID, income, 150, today)
 	insert(checkingID, expense, 80, today)
 	insert(checkingID, expense, 60, monthStart.AddDate(0, 0, -3))
@@ -4327,23 +4344,17 @@ func (s *TransactionServiceTestSuite) TestGetTemplateSummary_CheckingTotalsAndNe
 	s.Require().NoError(err)
 
 	s.True(decimal.NewFromInt(3150).Equal(summary.CurrentIncome), "current income: got %s", summary.CurrentIncome)
-	s.True(decimal.NewFromInt(330).Equal(summary.CurrentExpense), "current expense: got %s", summary.CurrentExpense)
-	s.True(decimal.NewFromInt(1200).Equal(summary.MonthlyExpense), "projected expense keeps every account: got %s", summary.MonthlyExpense)
+	s.True(decimal.NewFromInt(1310).Equal(summary.CurrentExpense), "current expense: got %s", summary.CurrentExpense)
+	s.True(decimal.NewFromInt(3000).Equal(summary.MonthlyIncome), "projected income leaves out savings interest: got %s", summary.MonthlyIncome)
+	s.True(decimal.NewFromInt(1000).Equal(summary.MonthlyExpense), "projected expense leaves out the savings fee: got %s", summary.MonthlyExpense)
+	s.True(decimal.NewFromInt(230).Equal(summary.ThisMonthExpense), "the 250 repair that ran, and rent posted 20 under its usual amount: got %s", summary.ThisMonthExpense)
+	s.True(decimal.NewFromInt(60).Equal(summary.ThisMonthTransfer), "the checking-to-checking one-off counts one leg: got %s", summary.ThisMonthTransfer)
+	s.True(decimal.NewFromInt(500).Equal(summary.MonthlyTransfer), "projected transfers leave out the savings sweep: got %s", summary.MonthlyTransfer)
 
-	// 3000 salary - 1000 rent - 500 to savings + 150 income - 80 expense - 250 repair
-	// - 300 out to savings + 100 in from savings; the checking-to-checking 70 cancels out
-	s.True(decimal.NewFromInt(1120).Equal(summary.ProjectedNet), "projected net: got %s", summary.ProjectedNet)
+	// 3000 salary - 980 posted rent - 500 to savings + 150 income - 80 expense - 250 repair
+	// - 300 out to savings + 100 in from savings; the checking-to-checking 70 and 60 cancel out
+	s.True(decimal.NewFromInt(1140).Equal(summary.ProjectedNet), "projected net: got %s", summary.ProjectedNet)
 
-	insertRun := func(templateID, amount int64, date time.Time) {
-		_, err := svc.InsertTransaction(s.Ctx, userID, &models.TransactionReq{
-			AccountID:  checkingID,
-			Direction:  expense,
-			Amount:     decimal.NewFromInt(amount),
-			TxnDate:    date,
-			TemplateID: &templateID,
-		})
-		s.Require().NoError(err)
-	}
 	gymID := newTemplate("Gym", "transaction", checkingID, nil, &expense, 40, nil)
 	insertRun(rentID, 950, monthStart.AddDate(0, 0, -5))
 	insertRun(gymID, 40, monthStart.AddDate(0, 0, -4))

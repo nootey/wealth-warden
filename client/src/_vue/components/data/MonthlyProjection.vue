@@ -64,7 +64,7 @@ const tiles = computed<
     label,
     value: amount(`monthly_${flow}`) + amount(`this_month_${flow}`),
     avg: amount(`monthly_${flow}`),
-    showAvg: amount(`this_month_${flow}`) > 0,
+    showAvg: amount(`this_month_${flow}`) !== 0,
     color,
   });
   return [
@@ -92,7 +92,7 @@ const tiles = computed<
 
 <template>
   <section
-    class="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]"
+    class="flex flex-col gap-2.5 rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]"
   >
     <div class="flex items-baseline justify-between gap-2">
       <span class="label">Projection</span>

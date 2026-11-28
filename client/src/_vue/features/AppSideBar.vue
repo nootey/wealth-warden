@@ -27,7 +27,7 @@
           </button>
         </div>
 
-        <div class="flex flex-col gap-3 p-3">
+        <div class="flex flex-col gap-2.5 p-2.5">
           <DailyStats />
           <MonthlyStats @period-change="period = $event" />
           <MonthlyProjection :period="period" />
