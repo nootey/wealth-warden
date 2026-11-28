@@ -1,31 +1,6 @@
 name: wealth-warden
 
 services:
-  traefik:
-    image: traefik:latest
-    restart: unless-stopped
-    command:
-      - --providers.docker=true
-      - --providers.docker.exposedbydefault=false
-      - --entrypoints.web.address=:80
-      - --entrypoints.websecure.address=:443
-      # Redirect HTTP → HTTPS
-      - --entrypoints.web.http.redirections.entrypoint.to=websecure
-      - --entrypoints.web.http.redirections.entrypoint.scheme=https
-      # ACME
-      - --certificatesresolvers.le.acme.email=${TRAEFIK_EMAIL-support@wealth.warden}
-      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
-      - --certificatesresolvers.le.acme.httpchallenge=true
-      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - traefik_letsencrypt:/letsencrypt
-    networks:
-      - wealth-warden
-
   db:
     # Pinned: a new major version keeps its data in a new folder and starts empty
     image: postgres:19
@@ -42,7 +17,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - wealth-warden
+      - app_network
 
   redis:
     image: redis:7-alpine
@@ -60,7 +35,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - wealth-warden
+      - app_network
 
   migrate:
     image: nootey/wealth-warden:latest
@@ -79,7 +54,7 @@ services:
       - ./logs:/app/logs
       - ./config:/app/config:ro
     networks:
-      - wealth-warden
+      - app_network
 
   server:
     image: nootey/wealth-warden:latest
@@ -110,14 +85,8 @@ services:
     volumes:
       - ./logs:/app/logs
       - ./config:/app/config:ro
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.api.rule=Host(`${HOST:-localhost}`) && PathPrefix(`/api`)
-      - traefik.http.routers.api.entrypoints=websecure
-      - traefik.http.routers.api.tls.certresolver=le
-      - traefik.http.services.api.loadbalancer.server.port=2000
     networks:
-      - wealth-warden
+      - app_network
 
   client:
     image: nootey/wealth-warden-client:latest
@@ -125,19 +94,120 @@ services:
     depends_on:
       server:
         condition: service_healthy
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.client.rule=Host(`${HOST:-localhost}`) && PathPrefix(`/`)
-      - traefik.http.routers.client.entrypoints=websecure
-      - traefik.http.routers.client.tls.certresolver=le
-      - traefik.http.services.client.loadbalancer.server.port=80
+    ports:
+      - "${WEB_CLIENT_BIND:-127.0.0.1}:${WEB_CLIENT_PORT:-5000}:80"
     networks:
-      - wealth-warden
+      - app_network
+      - proxy
+
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    configs:
+      - source: prometheus
+        target: /etc/prometheus/prometheus.yml
+    volumes:
+      - ./config/docker/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    # Docker on Linux does not resolve host.docker.internal (make run) without this
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - app_network
+
+  tempo:
+    image: grafana/tempo:latest
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./config/docker/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    # OTLP for the server on your host (make run)
+    ports:
+      - "127.0.0.1:4317:4317"
+    networks:
+      - app_network
+
+  loki:
+    image: grafana/loki:latest
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./config/docker/loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki_data:/loki
+    networks:
+      - app_network
+
+  alloy:
+    image: grafana/alloy:latest
+    restart: unless-stopped
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+    volumes:
+      - ./config/docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ./logs:/app/logs:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    networks:
+      - app_network
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./config/docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+    ports:
+      - "${GRAFANA_BIND:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
+    networks:
+      - app_network
+      - proxy
+
+configs:
+  # Inline, so Compose fills in PROMETHEUS_TARGET when the stack starts
+  prometheus:
+    content: |
+      global:
+        scrape_interval: 15s
+        evaluation_interval: 15s
+
+      rule_files:
+        - /etc/prometheus/rules/*.yaml
+
+      scrape_configs:
+        - job_name: wealth-warden
+          static_configs:
+            - targets: ["${PROMETHEUS_TARGET:-server:2000}"]
 
 volumes:
   db:
   redis:
-  traefik_letsencrypt:
+  prometheus_data:
+  tempo_data:
+  grafana_data:
+  loki_data:
+  alloy_data:
 
 networks:
-  wealth-warden:
+  app_network:
+  # Network the client and Grafana join, so a reverse proxy can reach them by container name.
+  # PROXY_NETWORK names it. Empty: a private network for this stack.
+  # PROXY_EXTERNAL=true: the network already exists and the proxy owns it, so Compose joins it
+  # but never creates or deletes it. false: Compose creates it and deletes it on down.
+  proxy:
+    name: ${PROXY_NETWORK:-wealth-warden-proxy}
+    external: ${PROXY_EXTERNAL:-false}
