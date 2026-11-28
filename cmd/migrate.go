@@ -82,7 +82,7 @@ func runMigrations(ctx context.Context, migrationType string, migrationsDir stri
 
 		// Connect to the 'postgres' maintenance database to drop/recreate the target db
 		maintenanceCfg := *cfg
-		maintenanceCfg.Postgres.Database = "postgres"
+		maintenanceCfg.Database.DBName = "postgres"
 
 		mDB, err := database.ConnectToPostgres(ctx, &maintenanceCfg, dbLogger)
 		if err != nil {

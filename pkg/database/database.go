@@ -21,16 +21,16 @@ import (
 var postgresDB *gorm.DB
 
 func ConnectToPostgres(ctx context.Context, cfg *config.Config, zapLogger *zap.Logger) (*gorm.DB, error) {
-	return ConnectToDatabase(ctx, cfg, cfg.Postgres.Database, zapLogger)
+	return ConnectToDatabase(ctx, cfg, cfg.Database.DBName, zapLogger)
 }
 
 func buildDSN(cfg *config.Config, targetDB string) string {
 	return fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%d sslmode=disable TimeZone=UTC",
-		cfg.Postgres.Host, cfg.Postgres.User, cfg.Postgres.Password, targetDB, cfg.Postgres.Port)
+		cfg.Database.Host, cfg.Database.User, cfg.Database.Password, targetDB, cfg.Database.Port)
 }
 
 func ConnectToDatabase(ctx context.Context, cfg *config.Config, targetDB string, zapLogger *zap.Logger) (*gorm.DB, error) {
-	host := cfg.Postgres.Host
+	host := cfg.Database.Host
 
 	dsn := buildDSN(cfg, targetDB)
 
@@ -71,8 +71,8 @@ func ConnectToDatabase(ctx context.Context, cfg *config.Config, targetDB string,
 	// Idle cap matches the open cap: a lower one closes and reopens connections after every burst,
 	// and each new Postgres connection forks a backend process
 	sqlDB.SetConnMaxLifetime(time.Minute * 5)
-	sqlDB.SetMaxIdleConns(cfg.Postgres.MaxConns)
-	sqlDB.SetMaxOpenConns(cfg.Postgres.MaxConns)
+	sqlDB.SetMaxIdleConns(cfg.Database.MaxConns)
+	sqlDB.SetMaxOpenConns(cfg.Database.MaxConns)
 
 	if err := sqlDB.PingContext(ctx); err != nil {
 		zapLogger.Error("Could not ping database",
@@ -89,7 +89,7 @@ func ConnectToDatabase(ctx context.Context, cfg *config.Config, targetDB string,
 
 // A separate pool keeps River's LISTEN/NOTIFY and fetches from starving requests.
 func ConnectRiverPool(ctx context.Context, cfg *config.Config, zapLogger *zap.Logger) (*pgxpool.Pool, error) {
-	poolCfg, err := pgxpool.ParseConfig(buildDSN(cfg, cfg.Postgres.Database))
+	poolCfg, err := pgxpool.ParseConfig(buildDSN(cfg, cfg.Database.DBName))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse River pool config: %w", err)
 	}
@@ -106,8 +106,8 @@ func ConnectRiverPool(ctx context.Context, cfg *config.Config, zapLogger *zap.Lo
 	}
 
 	zapLogger.Info("Connected River pool",
-		zap.String("host", cfg.Postgres.Host),
-		zap.String("database", cfg.Postgres.Database),
+		zap.String("host", cfg.Database.Host),
+		zap.String("database", cfg.Database.DBName),
 		zap.Int32("max_conns", poolCfg.MaxConns))
 	return pool, nil
 }
@@ -152,7 +152,7 @@ func EnsureDatabaseExists(ctx context.Context, cfg *config.Config, zapLogger *za
 
 	// Check if the target database exists by querying pg_database.
 	var exists int
-	checkQuery := fmt.Sprintf("SELECT COUNT(*) FROM pg_database WHERE datname = '%s'", cfg.Postgres.Database)
+	checkQuery := fmt.Sprintf("SELECT COUNT(*) FROM pg_database WHERE datname = '%s'", cfg.Database.DBName)
 	err = db.Raw(checkQuery).Scan(&exists).Error
 	if err != nil {
 		return fmt.Errorf("error checking if database exists: %w", err)
@@ -160,21 +160,21 @@ func EnsureDatabaseExists(ctx context.Context, cfg *config.Config, zapLogger *za
 
 	// If the database doesn't exist, create it.
 	if exists == 0 {
-		zapLogger.Info("Database does not exist, creating it", zap.String("database", cfg.Postgres.Database))
-		createQuery := fmt.Sprintf("CREATE DATABASE %s WITH ENCODING 'UTF8'", cfg.Postgres.Database)
+		zapLogger.Info("Database does not exist, creating it", zap.String("database", cfg.Database.DBName))
+		createQuery := fmt.Sprintf("CREATE DATABASE %s WITH ENCODING 'UTF8'", cfg.Database.DBName)
 		if err := db.Exec(createQuery).Error; err != nil {
 			return fmt.Errorf("failed to create database: %w", err)
 		}
-		zapLogger.Info("Database created successfully", zap.String("database", cfg.Postgres.Database))
+		zapLogger.Info("Database created successfully", zap.String("database", cfg.Database.DBName))
 	} else {
-		zapLogger.Info("Database already exists", zap.String("database", cfg.Postgres.Database))
+		zapLogger.Info("Database already exists", zap.String("database", cfg.Database.DBName))
 	}
 
 	return nil
 }
 
 func DropAndRecreateDatabase(ctx context.Context, db *sql.DB, cfg *config.Config) error {
-	dbName := cfg.Postgres.Database
+	dbName := cfg.Database.DBName
 
 	// Terminate all active connections to the target database.
 	terminateQuery := "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid();"

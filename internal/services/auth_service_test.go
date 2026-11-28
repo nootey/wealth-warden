@@ -28,7 +28,7 @@ func TestIntegrationAuthAccountServiceSuite(t *testing.T) {
 
 func (s *AuthServiceTestSuite) TestValidateLogin_Success() {
 	svc := s.TC.App.AuthService
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		panic("Failed to load configuration: " + err.Error())
 	}
@@ -48,7 +48,7 @@ func (s *AuthServiceTestSuite) TestValidateLogin_Success() {
 
 func (s *AuthServiceTestSuite) TestValidateLogin_WrongPassword() {
 	svc := s.TC.App.AuthService
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		panic("Failed to load configuration: " + err.Error())
 	}
@@ -68,7 +68,7 @@ func (s *AuthServiceTestSuite) TestValidateLogin_WrongPassword() {
 
 func (s *AuthServiceTestSuite) TestPermsForUser_CachesRoleUntilTTL() {
 	ctx := context.Background()
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	s.Require().NoError(err)
 
 	var user models.User
@@ -105,7 +105,7 @@ func (s *AuthServiceTestSuite) setUserRole(user models.User, roleID int64) {
 
 func (s *AuthServiceTestSuite) TestUpdateUser_RoleChangeClearsCachedRole() {
 	authzSvc := s.TC.App.AuthzService
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	s.Require().NoError(err)
 
 	var user models.User
@@ -162,7 +162,7 @@ func (s *AuthServiceTestSuite) TestUpdateUser_ValidatesPassword() {
 func (s *AuthServiceTestSuite) TestUpdateRole_PermissionChangeClearsCachedPerms() {
 	authzSvc := s.TC.App.AuthzService
 	roleSvc := s.TC.App.RoleService
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	s.Require().NoError(err)
 
 	var user models.User
@@ -192,7 +192,7 @@ func (s *AuthServiceTestSuite) TestUpdateRole_PermissionChangeClearsCachedPerms(
 
 func (s *AuthServiceTestSuite) TestGetCurrentUser() {
 	svc := s.TC.App.AuthService
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		panic("Failed to load configuration: " + err.Error())
 	}
@@ -308,7 +308,7 @@ func (s *AuthServiceTestSuite) TestSignUp_WeakPassword() {
 // a reset must be tied to a token; email alone must never change a password
 func (s *AuthServiceTestSuite) TestResetPassword_UnknownToken() {
 	svc := s.TC.App.AuthService
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	s.Require().NoError(err)
 
 	err = svc.ResetPassword(s.Ctx, models.ResetPasswordForm{

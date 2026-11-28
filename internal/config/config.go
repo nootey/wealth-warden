@@ -1,9 +1,6 @@
 package config
 
 import (
-	"errors"
-	"io/fs"
-	"path/filepath"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -11,22 +8,22 @@ import (
 
 // Defaults double as viper's key registry: AutomaticEnv only resolves keys viper knows about.
 func setDefaults(v *viper.Viper) {
-	v.SetDefault("host", "0.0.0.0")
 	v.SetDefault("release", false)
 	v.SetDefault("finance_api_base_url", "https://query1.finance.yahoo.com")
 
-	v.SetDefault("http_server.port", "2000")
-	v.SetDefault("http_server.request_timeout", 60)
+	v.SetDefault("server.host", "0.0.0.0")
+	v.SetDefault("server.port", "2000")
+	v.SetDefault("server.request_timeout", 60)
 
 	v.SetDefault("web_client.domain", "localhost")
 	v.SetDefault("web_client.port", "5000")
 
-	v.SetDefault("postgres.host", "db")
-	v.SetDefault("postgres.user", "postgres")
-	v.SetDefault("postgres.password", "postgres")
-	v.SetDefault("postgres.port", 5432)
-	v.SetDefault("postgres.db", "wealth_warden")
-	v.SetDefault("postgres.max_conns", 25)
+	v.SetDefault("database.host", "db")
+	v.SetDefault("database.user", "postgres")
+	v.SetDefault("database.password", "postgres")
+	v.SetDefault("database.port", 5432)
+	v.SetDefault("database.name", "wealth_warden")
+	v.SetDefault("database.max_conns", 25)
 
 	v.SetDefault("redis.host", "redis")
 	v.SetDefault("redis.port", 6379)
@@ -74,33 +71,14 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("queue.job_timeout_sec", 900)
 }
 
-func LoadConfig(configPath *string, configName ...string) (*Config, error) {
+func LoadConfig() (*Config, error) {
 	v := viper.New()
 	setDefaults(v)
 
-	// Every key is overridable via env: dots become underscores (postgres.host -> POSTGRES_HOST)
+	// Every key is overridable via env: dots become underscores (database.host -> DATABASE_HOST)
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
 	_ = v.BindEnv("otel.otlp_endpoint", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_OTLP_ENDPOINT")
-
-	cfgName := "dev"
-	if len(configName) > 0 && configName[0] != "" {
-		cfgName = configName[0]
-	}
-
-	explicitPath := configPath != nil && *configPath != ""
-	if explicitPath {
-		v.SetConfigFile(filepath.Join(*configPath, cfgName+".yaml"))
-	} else {
-		v.SetConfigFile(filepath.Join("config", cfgName+".yaml"))
-	}
-
-	if err := v.ReadInConfig(); err != nil {
-		// The default override file is optional, but an explicitly requested or malformed one is not
-		if explicitPath || !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-	}
 
 	cfg := &Config{}
 	if err := v.Unmarshal(cfg); err != nil {

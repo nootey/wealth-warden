@@ -21,10 +21,8 @@ go.work.sum
 
 # Environment
 .env
+# The old config file, kept ignored so a leftover copy with secrets is never committed
 /config/dev.yaml
-!/config/*.example.yaml
-!/config/*.docker.yaml
-!/config/*test.yaml
 
 # Volumes
 /logs

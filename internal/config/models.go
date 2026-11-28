@@ -1,20 +1,19 @@
 package config
 
 type Config struct {
-	Release           bool             `mapstructure:"release"`
-	FinanceAPIBaseURL string           `mapstructure:"finance_api_base_url"`
-	WebClient         WebClientConfig  `mapstructure:"web_client"`
-	HttpServer        HttpServerConfig `mapstructure:"http_server"`
-	Host              string           `mapstructure:"host"`
-	Postgres          PostgresConfig   `mapstructure:"postgres"`
-	Redis             RedisConfig      `mapstructure:"redis"`
-	Session           SessionConfig    `mapstructure:"session"`
-	CORS              CorsConfig       `mapstructure:"cors"`
-	Seed              SeedConfig       `mapstructure:"seed"`
-	Mailer            MailerConfig     `mapstructure:"mailer"`
-	Scheduler         SchedulerConfig  `mapstructure:"scheduler"`
-	Otel              OtelConfig       `mapstructure:"otel"`
-	Queue             QueueConfig      `mapstructure:"queue"`
+	Release           bool            `mapstructure:"release"`
+	FinanceAPIBaseURL string          `mapstructure:"finance_api_base_url"`
+	WebClient         WebClientConfig `mapstructure:"web_client"`
+	Server            ServerConfig    `mapstructure:"server"`
+	Database          DatabaseConfig  `mapstructure:"database"`
+	Redis             RedisConfig     `mapstructure:"redis"`
+	Session           SessionConfig   `mapstructure:"session"`
+	CORS              CorsConfig      `mapstructure:"cors"`
+	Seed              SeedConfig      `mapstructure:"seed"`
+	Mailer            MailerConfig    `mapstructure:"mailer"`
+	Scheduler         SchedulerConfig `mapstructure:"scheduler"`
+	Otel              OtelConfig      `mapstructure:"otel"`
+	Queue             QueueConfig     `mapstructure:"queue"`
 }
 
 type WebClientConfig struct {
@@ -22,15 +21,16 @@ type WebClientConfig struct {
 	Port   string `mapstructure:"port"`
 }
 
-type HttpServerConfig struct {
+type ServerConfig struct {
+	Host       string `mapstructure:"host"`
 	Port       string `mapstructure:"port"`
 	ReqTimeout int    `mapstructure:"request_timeout"`
 }
 
-type PostgresConfig struct {
+type DatabaseConfig struct {
 	Host     string `mapstructure:"host" validate:"required,hostname|ip"`
 	Port     int    `mapstructure:"port" validate:"required"`
-	Database string `mapstructure:"db" validate:"required"`
+	DBName   string `mapstructure:"name" validate:"required"`
 	User     string `mapstructure:"user" validate:"required"`
 	Password string `mapstructure:"password" validate:"required"`
 	MaxConns int    `mapstructure:"max_conns" validate:"min=1"`

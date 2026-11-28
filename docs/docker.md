@@ -14,14 +14,12 @@ Follow the guide below to get your app running.
 
 ### Configure your environment
 
-The stack reads two files. Both have examples in their folders.
+The stack reads one file: `.env` next to `docker-compose.yaml`. Copy it from `.env.example`.
+It configures Compose (ports, the proxy network and Grafana) and the app (release mode, the domain, CORS, the database, Redis, sessions, the mailer and the seed users).
 
-- `.env` next to `docker-compose.yaml` configures Compose: ports, the proxy network, the database, Redis, sessions and Grafana.
-- `config/dev.yaml` configures the app: release mode, the domain, CORS, the mailer and the seed users. Compose mounts the `config` folder into the containers.
+Compose passes `.env` to the `migrate` and `api` containers. It then sets the values that only work inside Docker: the database, Redis and Tempo hosts, and the API's host and port.
 
-For the database, Redis, sessions and tracing, the values from `.env` win over `config/dev.yaml`.
-
-> ⚠️ **Warning:** With no files, the app runs on default credentials. That is not safe.
+> ⚠️ **Warning:** With the example values, the app runs on default credentials. That is not safe.
 
 These `.env` values control how Docker publishes the app:
 
@@ -59,7 +57,7 @@ make docker-up
 
 The app is then available at `http://localhost:<WEB_CLIENT_PORT>`, and Grafana at `http://localhost:<GRAFANA_PORT>`.
 Both ports listen on `127.0.0.1` only. To reach them from other devices, set `WEB_CLIENT_BIND` and `GRAFANA_BIND` to `0.0.0.0`.
-The traffic is then plain HTTP, so keep `release: false`.
+The traffic is then plain HTTP, so keep `RELEASE=false`.
 
 To restart or stop all services, use:
 
@@ -104,18 +102,15 @@ The client and Grafana join that network, and the proxy reaches them by containe
 
 The database, Redis and the API stay on the stack's private network. The host ports stay on `127.0.0.1`, so other devices come in only through the proxy.
 
-With HTTPS in front, turn on release mode in `config/dev.yaml`. Release mode sends cookies only over HTTPS, checks CORS, and builds `https` links. It needs these values:
+With HTTPS in front, turn on release mode in `.env`. Release mode sends cookies only over HTTPS, checks CORS, and builds `https` links. It needs these values:
 
-```yaml
-release: true
-web_client:
-  domain: "<your domain>"
-cors:
-  allowed_origins:
-    - "https://<your domain>"
+```sh
+RELEASE=true
+WEB_CLIENT_DOMAIN=<your domain>
+CORS_ALLOWED_ORIGINS=https://<your domain>
+REDIS_PASSWORD=<a strong password>
 ```
 
-Release mode also needs `REDIS_PASSWORD` in `.env`.
 Start the stack with `make docker-up`, as above.
 
 ## Deploy without the source code
@@ -124,7 +119,7 @@ A host that only runs the published images needs these files from the repository
 
 - `docker-compose.yaml`
 - `.env`
-- `config/dev.yaml` and `config/docker/` (Prometheus rules, Tempo, Loki, Alloy and Grafana)
+- `config/docker/` (Prometheus rules, Tempo, Loki, Alloy and Grafana)
 - an empty `logs/` folder
 
 Start or update the stack from that folder:
@@ -164,7 +159,7 @@ make docker-seed                            # basic seed on an existing schema
 make docker-seed-bulk users=1000            # bulk seed with N users
 ```
 
-Seed credentials come from the `seed:` block in the config file (see `config/dev.example.yaml`).
+Seed credentials come from the `SEED_*` values in `.env` (see `.env.example`).
 
 ## Observability
 
