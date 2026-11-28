@@ -1,34 +1,17 @@
 .PHONY: default run migrate-up migrate-down migrate-status migrate-fresh seed seed-full seed-bulk seed-one loadtest mock build bench test test-unit test-integration test-coverage test-mutation check-test-names lint lint-fix observe docker-up docker-down docker-restart docker-migrate-up docker-migrate-down docker-migrate-status docker-migrate-fresh docker-seed docker-seed-full docker-seed-bulk docker-seed-one tidy pre-push
 
-COMPOSE_OBS       := -f ./docker-compose.observability.yaml
-COMPOSE_OBS_LOCAL := -f ./docker-compose.observability.local.yaml
-COMPOSE_MAIN      := -f ./docker-compose.yaml
-COMPOSE_BUILD     := -f ./docker-compose.build.yaml
-COMPOSE_ARM       := -f ./docker-compose.arm.yaml
-COMPOSE_ARM_OBS   := -f ./docker-compose.arm.observability.yaml
-COMPOSE_PROXY     := -f ./docker-compose.proxy.yaml
-COMPOSE_PROXY_OBS := -f ./docker-compose.proxy.observability.yaml
-
 # Docker targets pull published images by default; pass build=1 to build from source instead
-BUILD              = $(if $(build),$(COMPOSE_BUILD))
+COMPOSE            = docker compose $(if $(build),-f ./docker-compose.yaml -f ./docker-compose.build.yaml)
 FETCH              = $(if $(build),--build,--pull always)
+DOCKER_RUN         = $(COMPOSE) run --rm $(FETCH) migrate
 
-# Docker targets run the server stack by default; pass arm=1 for an ARM board
-ARM                = $(if $(arm),$(COMPOSE_ARM))
-ARM_OBS            = $(if $(arm),$(COMPOSE_ARM_OBS))
-
-# Proxy mode (no host ports, joins PROXY_NETWORK) turns on when .env sets PROXY_NETWORK, or with proxy=1
-PROXY_ENV         := $(shell grep -s '^PROXY_NETWORK=[^[:space:]]' .env)
-PROXY              = $(if $(or $(proxy),$(PROXY_ENV)),$(COMPOSE_PROXY))
-PROXY_OBS          = $(if $(or $(proxy),$(PROXY_ENV)),$(COMPOSE_PROXY_OBS))
-STACK              = $(COMPOSE_OBS) $(ARM_OBS) $(PROXY_OBS) $(COMPOSE_MAIN) $(ARM) $(PROXY)
-DOCKER_RUN         = docker compose $(COMPOSE_MAIN) $(ARM) $(BUILD) run --rm $(FETCH) migrate
+# make run starts only these, and Prometheus scrapes the server on your host
+OBSERVABILITY     := prometheus tempo loki alloy grafana
 
 # Default target runs the app
 default: run
 
-run:
-	docker compose $(COMPOSE_OBS) $(COMPOSE_OBS_LOCAL) up -d
+run: observe
 	go run ./cmd app
 
 migrate-up:
@@ -103,16 +86,16 @@ lint-fix:
 	golangci-lint run --fix
 
 observe:
-	docker compose $(COMPOSE_OBS) $(COMPOSE_OBS_LOCAL) up -d
+	PROMETHEUS_TARGET=host.docker.internal:2000 docker compose up -d $(OBSERVABILITY)
 
 docker-up:
-	docker compose $(STACK) $(BUILD) up -d $(FETCH)
+	$(COMPOSE) up -d $(FETCH)
 
 docker-down:
-	docker compose $(STACK) down
+	docker compose down
 
 docker-restart:
-	docker compose $(STACK) restart
+	docker compose restart
 
 docker-migrate-up:
 	$(DOCKER_RUN) migrate up
