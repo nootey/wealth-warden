@@ -18,3 +18,8 @@ storage:
       path: /var/tempo/traces
     wal:
       path: /var/tempo/wal
+
+# Without this, blocks are kept for the 336h default
+backend_worker:
+  compaction:
+    block_retention: 72h

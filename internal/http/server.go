@@ -21,6 +21,8 @@ import (
 	"go.uber.org/zap"
 )
 
+const healthPath = "/health"
+
 type HttpServer struct {
 	Router *gin.Engine
 	server *http.Server
@@ -91,7 +93,10 @@ func NewRouter(container *bootstrap.ServiceContainer, logger *zap.Logger, health
 
 	// Observability
 	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
-	r.Use(otelgin.Middleware("wealth-warden"))
+	// The Docker healthcheck calls /health every 10s; a trace per call only fills Tempo.
+	r.Use(otelgin.Middleware("wealth-warden", otelgin.WithFilter(func(req *http.Request) bool {
+		return req.URL.Path != healthPath
+	})))
 	r.Use(middleware.PropagateRequestID())
 
 	// Logging & recovery
@@ -119,7 +124,7 @@ func NewRouter(container *bootstrap.ServiceContainer, logger *zap.Logger, health
 	// writing here before timeout would silently drop the response body.
 	r.Use(middleware.ErrorHandler(logger))
 
-	r.GET("/health", gin.WrapH(healthHandler))
+	r.GET(healthPath, gin.WrapH(healthHandler))
 
 	// CORS
 	if container.Config.Release {

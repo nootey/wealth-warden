@@ -93,7 +93,7 @@ services:
       - proxy
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.16.0
     restart: unless-stopped
     configs:
       - source: prometheus
@@ -112,7 +112,7 @@ services:
       - app_network
 
   tempo:
-    image: grafana/tempo:latest
+    image: grafana/tempo:3.1.1
     restart: unless-stopped
     command: ["-config.file=/etc/tempo/tempo.yaml"]
     volumes:
@@ -125,7 +125,7 @@ services:
       - app_network
 
   loki:
-    image: grafana/loki:latest
+    image: grafana/loki:3.7.11
     restart: unless-stopped
     command: ["-config.file=/etc/loki/loki.yaml"]
     volumes:
@@ -135,7 +135,7 @@ services:
       - app_network
 
   alloy:
-    image: grafana/alloy:latest
+    image: grafana/alloy:v1.22.0
     restart: unless-stopped
     command:
       - run
@@ -151,7 +151,7 @@ services:
       - app_network
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.3.2
     restart: unless-stopped
     environment:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
