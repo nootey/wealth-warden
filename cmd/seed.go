@@ -56,7 +56,7 @@ var seedCmd = &cobra.Command{
 
 func init() {
 	seedCmd.Flags().Duration("timeout", 30*time.Minute, "Maximum time the seeding run may take")
-	seedCmd.Flags().Int("users", 0, "Override seed.bulk.users for a bulk run")
+	seedCmd.Flags().Int("users", 0, "Override SEED_BULK_USERS for a bulk run")
 	seedCmd.Flags().Bool("lean", false, "Bulk run without saving goals and investments")
 }
 

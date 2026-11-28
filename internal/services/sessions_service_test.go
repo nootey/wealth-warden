@@ -25,7 +25,7 @@ func TestIntegrationSessionsServiceSuite(t *testing.T) {
 }
 
 func (s *SessionsServiceTestSuite) loginSuperAdmin() *models.User {
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		panic("Failed to load configuration: " + err.Error())
 	}

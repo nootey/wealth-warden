@@ -11,9 +11,8 @@ import (
 )
 
 var (
-	cfg        *config.Config
-	logger     *zap.Logger
-	configPath string
+	cfg    *config.Config
+	logger *zap.Logger
 )
 
 var rootCmd = &cobra.Command{
@@ -23,7 +22,7 @@ var rootCmd = &cobra.Command{
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		// Load config for every child command before they are executed
 		var err error
-		cfg, err = config.LoadConfig(&configPath)
+		cfg, err = config.LoadConfig()
 		if err != nil {
 			return fmt.Errorf("failed to load configuration: %w", err)
 		}
@@ -38,8 +37,6 @@ func init() {
 	rootCmd.AddCommand(appCmd)
 	rootCmd.AddCommand(migrateCmd)
 	rootCmd.AddCommand(seedCmd)
-
-	rootCmd.PersistentFlags().StringVarP(&configPath, "config", "c", "", "Path to configuration file")
 }
 
 func Execute() {

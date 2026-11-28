@@ -145,16 +145,16 @@ var loadtestCmd = &cobra.Command{
 			return err
 		}
 
-		cfg.Postgres.Host = pgHost
-		cfg.Postgres.Port = pgPort.Int()
-		cfg.Postgres.Database = loadtestDatabase
-		cfg.Postgres.User = loadtestUser
-		cfg.Postgres.Password = loadtestPassword
+		cfg.Database.Host = pgHost
+		cfg.Database.Port = pgPort.Int()
+		cfg.Database.DBName = loadtestDatabase
+		cfg.Database.User = loadtestUser
+		cfg.Database.Password = loadtestPassword
 		cfg.Redis.Host = rdHost
 		cfg.Redis.Port = rdPort.Int()
 		cfg.Redis.Password = ""
 		cfg.Redis.DB = 0
-		cfg.HttpServer.Port = port
+		cfg.Server.Port = port
 
 		// Pinned, not read from the dev config, so every run seeds the same data.
 		// Domain and password match the k6 script defaults.

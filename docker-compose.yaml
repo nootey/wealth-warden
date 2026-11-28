@@ -6,13 +6,13 @@ services:
     image: postgres:19
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-wealth_warden}
+      POSTGRES_USER: ${DATABASE_USER:-postgres}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-postgres}
+      POSTGRES_DB: ${DATABASE_NAME:-wealth_warden}
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-wealth_warden}" ]
+      test: [ "CMD-SHELL", "pg_isready -U ${DATABASE_USER:-postgres} -d ${DATABASE_NAME:-wealth_warden}" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -42,17 +42,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    env_file: .env
     environment:
-      - POSTGRES_HOST=db
-      - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
-      - POSTGRES_DB=${POSTGRES_DB:-wealth_warden}
-      - POSTGRES_PORT=5432
+      - DATABASE_HOST=db
+      - DATABASE_PORT=5432
     entrypoint: ["server"]
     command: ["migrate", "up"]
     volumes:
       - ./logs:/app/logs
-      - ./config:/app/config:ro
     networks:
       - app_network
 
@@ -68,23 +65,18 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+    env_file: .env
     environment:
-      - POSTGRES_HOST=db
-      - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
-      - POSTGRES_DB=${POSTGRES_DB:-wealth_warden}
-      - POSTGRES_PORT=5432
-      - POSTGRES_MAX_CONNS=${POSTGRES_MAX_CONNS:-25}
+      # The client and Prometheus reach the API at api:2000
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=2000
+      - DATABASE_HOST=db
+      - DATABASE_PORT=5432
       - REDIS_HOST=redis
       - REDIS_PORT=6379
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
-      - SESSION_TTL_HOURS=${SESSION_TTL_HOURS:-24}
-      - SESSION_REMEMBER_ME_TTL_HOURS=${SESSION_REMEMBER_ME_TTL_HOURS:-720}
-      - SESSION_MAX_LIFETIME_HOURS=${SESSION_MAX_LIFETIME_HOURS:-2160}
-      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-tempo:4317}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=tempo:4317
     volumes:
       - ./logs:/app/logs
-      - ./config:/app/config:ro
     networks:
       - app_network
 

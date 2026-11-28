@@ -259,7 +259,7 @@ func TestGenerateHttpReleaseLink(t *testing.T) {
 	t.Run("development mode with port", func(t *testing.T) {
 		cfg := &config.Config{
 			Release: false,
-			HttpServer: config.HttpServerConfig{
+			Server: config.ServerConfig{
 				Port: "8080",
 			},
 			WebClient: config.WebClientConfig{
@@ -275,7 +275,7 @@ func TestGenerateHttpReleaseLink(t *testing.T) {
 	t.Run("production mode without port", func(t *testing.T) {
 		cfg := &config.Config{
 			Release: true,
-			HttpServer: config.HttpServerConfig{
+			Server: config.ServerConfig{
 				Port: "8080",
 			},
 			WebClient: config.WebClientConfig{

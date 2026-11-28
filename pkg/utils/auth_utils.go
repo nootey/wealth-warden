@@ -139,7 +139,7 @@ func GenerateSecureToken(nBytes int) (string, error) {
 
 func GenerateHttpReleaseLink(cfg *config.Config) string {
 	domain := cfg.WebClient.Domain
-	port := cfg.HttpServer.Port
+	port := cfg.Server.Port
 	production := cfg.Release
 	prefix := "http://"
 

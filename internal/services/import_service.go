@@ -2743,7 +2743,7 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 		}
 	}
 
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		s.markImportFailed(ctx, userID, importID, err)
 		_ = tx.Rollback()

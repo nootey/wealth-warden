@@ -43,9 +43,9 @@ echo "Found dump: $DUMP_FILE"
 _kill_app
 
 # --- Resolve credentials (fall back to docker-compose defaults) ---
-POSTGRES_USER="${POSTGRES_USER:-postgres}"
-POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}"
-POSTGRES_DB="${POSTGRES_DB:-wealth_warden}"
+POSTGRES_USER="${DATABASE_USER:-postgres}"
+POSTGRES_PASSWORD="${DATABASE_PASSWORD:-postgres}"
+POSTGRES_DB="${DATABASE_NAME:-wealth_warden}"
 
 ENV_FILE="$ROOT_DIR/.env"
 if [ -f "$ENV_FILE" ]; then
@@ -53,11 +53,11 @@ if [ -f "$ENV_FILE" ]; then
         value="${value%%#*}"       # strip inline comments
         value="${value%"${value##*[! ]}"}"  # trim trailing whitespace
         case "$key" in
-            POSTGRES_USER)     POSTGRES_USER="$value" ;;
-            POSTGRES_PASSWORD) POSTGRES_PASSWORD="$value" ;;
-            POSTGRES_DB)       POSTGRES_DB="$value" ;;
+            DATABASE_USER)     POSTGRES_USER="$value" ;;
+            DATABASE_PASSWORD) POSTGRES_PASSWORD="$value" ;;
+            DATABASE_NAME)     POSTGRES_DB="$value" ;;
         esac
-    done < <(grep -E "^POSTGRES_(USER|PASSWORD|DB)=" "$ENV_FILE")
+    done < <(grep -E "^DATABASE_(USER|PASSWORD|NAME)=" "$ENV_FILE")
 fi
 
 # --- Find the running Postgres container ---

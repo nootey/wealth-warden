@@ -30,7 +30,7 @@ type HttpServer struct {
 func NewServer(container *bootstrap.ServiceContainer, logger *zap.Logger, healthHandler http.Handler) *HttpServer {
 	router := NewRouter(container, logger, healthHandler)
 
-	addr := net.JoinHostPort(container.Config.Host, container.Config.HttpServer.Port)
+	addr := net.JoinHostPort(container.Config.Server.Host, container.Config.Server.Port)
 
 	return &HttpServer{
 		Router: router,
@@ -101,7 +101,7 @@ func NewRouter(container *bootstrap.ServiceContainer, logger *zap.Logger, health
 
 	// Timeout
 	reqTimeout := timeout.New(
-		timeout.WithTimeout(time.Duration(container.Config.HttpServer.ReqTimeout)*time.Second),
+		timeout.WithTimeout(time.Duration(container.Config.Server.ReqTimeout)*time.Second),
 		timeout.WithResponse(timeoutResponse),
 	)
 	r.Use(func(c *gin.Context) {

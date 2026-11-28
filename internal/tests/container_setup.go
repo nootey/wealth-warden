@@ -90,11 +90,11 @@ func (s *ServiceIntegrationSuite) SetupSuite() {
 	s.Require().NoError(err, "migrations failed")
 
 	// Load test config
-	cfg, err := config.LoadConfig(nil)
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		panic(err)
 	}
-	cfg.Postgres.Database = "wealth_warden_test"
+	cfg.Database.DBName = "wealth_warden_test"
 	s.Require().NoError(err, "failed to load test configuration")
 
 	l := zap.NewNop() // Silent logger for tests

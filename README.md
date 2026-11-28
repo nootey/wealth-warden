@@ -59,7 +59,7 @@ The instructions below are for anyone that wants to run the app locally.
 ### Getting started
 
 Create the configuration files from their examples and edit them
-- `./config/dev.example.yaml` -> `./config/dev.yaml`
+- `./.env.example` -> `./.env` (the server and Docker Compose both read it)
 - `./client/.env.example` -> `./client/.env` (optional, defaults work for local dev)
 
 Run the migrations and seeders, then start the server and the client
