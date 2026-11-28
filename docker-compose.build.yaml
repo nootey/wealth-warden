@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: ./build/Dockerfile
 
-  server:
+  api:
     build:
       context: .
       dockerfile: ./build/Dockerfile
