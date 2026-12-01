@@ -5,6 +5,7 @@ import PageHeader from "../components/layout/PageHeader.vue";
 import SlotSkeleton from "../components/layout/SlotSkeleton.vue";
 import YearlyBreakdownStats from "../features/YearlyBreakdownStats.vue";
 import NewReportModule from "../features/reports/NewReportModule.vue";
+import YearInReview from "../features/reports/year-in-review/YearInReview.vue";
 import ReportsPaginated from "../components/data/ReportsPaginated.vue";
 import EmptyState from "../components/base/EmptyState.vue";
 import ShowLoading from "../components/base/ShowLoading.vue";
@@ -35,6 +36,7 @@ function onReportComplete() {
 }
 
 const activeTab = ref("overview");
+const reportsTab = ref("by-category");
 </script>
 
 <template>
@@ -99,24 +101,34 @@ const activeTab = ref("overview");
           </Panel>
         </div>
         <div v-else key="reports" class="w-full flex flex-col gap-4">
-          <div class="flex flex-row justify-start">
-            <Button class="main-button" @click="newReportModal = true">
-              <div class="flex flex-row gap-1 items-center">
-                <i class="pi pi-plus" />
-                <span>New Report</span>
-              </div>
-            </Button>
-          </div>
-          <div
-            class="flex flex-col w-full p-4 gap-4 rounded-2xl"
-            style="
-              background-color: var(--background-secondary);
-              border: 1px solid var(--border-color);
-            "
-          >
-            <span class="font-bold">Reports</span>
-            <ReportsPaginated ref="reportsPaginated" />
-          </div>
+          <SegmentedTabs
+            v-model="reportsTab"
+            :options="[
+              { key: 'by-category', label: 'By category' },
+              { key: 'year-in-review', label: 'Year in Review' },
+            ]"
+          />
+          <template v-if="reportsTab === 'by-category'">
+            <div class="flex flex-row justify-start">
+              <Button class="main-button" @click="newReportModal = true">
+                <div class="flex flex-row gap-1 items-center">
+                  <i class="pi pi-plus" />
+                  <span>New Report</span>
+                </div>
+              </Button>
+            </div>
+            <div
+              class="flex flex-col w-full p-4 gap-4 rounded-2xl"
+              style="
+                background-color: var(--background-secondary);
+                border: 1px solid var(--border-color);
+              "
+            >
+              <span class="font-bold">Reports</span>
+              <ReportsPaginated ref="reportsPaginated" />
+            </div>
+          </template>
+          <YearInReview v-else />
         </div>
       </Transition>
     </div>

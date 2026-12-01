@@ -43,6 +43,7 @@ const props = withDefaults(
     activeColor?: string;
     height?: number;
     isLiability?: boolean;
+    animate?: boolean;
   }>(),
   {
     dataPoints: () => [],
@@ -52,6 +53,7 @@ const props = withDefaults(
     activeColor: "#ef4444",
     height: 300,
     isLiability: false,
+    animate: true,
   },
 );
 
@@ -228,6 +230,7 @@ const options = computed(() => {
   const o = {
     responsive: true,
     maintainAspectRatio: false,
+    animation: props.animate ? undefined : false,
     parsing: { xAxisKey: "date", yAxisKey: "value" },
     interaction: { mode: "index", intersect: false },
     events: ["mousemove", "mouseout", "touchstart", "touchmove"],

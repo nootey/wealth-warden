@@ -1188,6 +1188,86 @@ func (_c *MockAnalyticsServiceInterface_GetTodayStats_Call) RunAndReturn(run fun
 	return _c
 }
 
+// GetYearInReview provides a mock function for the type MockAnalyticsServiceInterface
+func (_mock *MockAnalyticsServiceInterface) GetYearInReview(ctx context.Context, userID int64, year int, checkingOnly bool) (*models.YearInReview, error) {
+	ret := _mock.Called(ctx, userID, year, checkingOnly)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetYearInReview")
+	}
+
+	var r0 *models.YearInReview
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int, bool) (*models.YearInReview, error)); ok {
+		return returnFunc(ctx, userID, year, checkingOnly)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int, bool) *models.YearInReview); ok {
+		r0 = returnFunc(ctx, userID, year, checkingOnly)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.YearInReview)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, int, bool) error); ok {
+		r1 = returnFunc(ctx, userID, year, checkingOnly)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAnalyticsServiceInterface_GetYearInReview_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetYearInReview'
+type MockAnalyticsServiceInterface_GetYearInReview_Call struct {
+	*mock.Call
+}
+
+// GetYearInReview is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - year int
+//   - checkingOnly bool
+func (_e *MockAnalyticsServiceInterface_Expecter) GetYearInReview(ctx any, userID any, year any, checkingOnly any) *MockAnalyticsServiceInterface_GetYearInReview_Call {
+	return &MockAnalyticsServiceInterface_GetYearInReview_Call{Call: _e.mock.On("GetYearInReview", ctx, userID, year, checkingOnly)}
+}
+
+func (_c *MockAnalyticsServiceInterface_GetYearInReview_Call) Run(run func(ctx context.Context, userID int64, year int, checkingOnly bool)) *MockAnalyticsServiceInterface_GetYearInReview_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_GetYearInReview_Call) Return(yearInReview *models.YearInReview, err error) *MockAnalyticsServiceInterface_GetYearInReview_Call {
+	_c.Call.Return(yearInReview, err)
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_GetYearInReview_Call) RunAndReturn(run func(ctx context.Context, userID int64, year int, checkingOnly bool) (*models.YearInReview, error)) *MockAnalyticsServiceInterface_GetYearInReview_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetYearlyAverageForCategory provides a mock function for the type MockAnalyticsServiceInterface
 func (_mock *MockAnalyticsServiceInterface) GetYearlyAverageForCategory(ctx context.Context, userID int64, accountID int64, categoryID int64, isGroup bool) (float64, error) {
 	ret := _mock.Called(ctx, userID, accountID, categoryID, isGroup)
