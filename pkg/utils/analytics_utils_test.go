@@ -1,6 +1,7 @@
 package utils_test
 
 import (
+	"math"
 	"testing"
 	"time"
 	"wealth-warden/internal/models"
@@ -278,5 +279,279 @@ func TestTopExpenseCategories_SortsCapsAndShares(t *testing.T) {
 	}
 	if got[1].CategoryName != "Food" {
 		t.Errorf("second = %s, want Food", got[1].CategoryName)
+	}
+}
+
+func TestNextMilestone(t *testing.T) {
+	cases := map[int]int{-500: 0, 0: 1000, 4200: 5000, 37000: 40000, 120000: 125000, 900000: 1000000}
+	for in, want := range cases {
+		if got := utils.NextMilestone(d(in)); !got.Equal(d(want)) {
+			t.Errorf("NextMilestone(%d) = %s, want %d", in, got, want)
+		}
+	}
+}
+
+func TestYearInReviewOutlookModeFor(t *testing.T) {
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	want := map[int]models.YearInReviewOutlookMode{
+		2026: models.OutlookModeAhead,
+		2025: models.OutlookModeAhead,
+		2024: models.OutlookModeHindsight,
+	}
+	for year, mode := range want {
+		if got := utils.YearInReviewOutlookModeFor(year, now); got != mode {
+			t.Errorf("mode(%d) = %s, want %s", year, got, mode)
+		}
+	}
+}
+
+func TestYearInReviewCalendar_CountsFromFirstTransaction(t *testing.T) {
+	first := time.Date(2024, 3, 10, 0, 0, 0, 0, time.UTC)
+	desc := "Laptop"
+	p := &models.YearInReviewPeriod{
+		Start:    time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+		End:      time.Date(2024, 3, 19, 0, 0, 0, 0, time.UTC),
+		Activity: models.YearInReviewActivityRow{FirstTxnDate: &first},
+		Weekdays: []models.YearInReviewWeekdayRow{
+			{Weekday: 1, TxnCount: 3, OutflowText: "30", SpendDays: 2},
+			{Weekday: 5, TxnCount: 3, OutflowText: "90", SpendDays: 1},
+		},
+		Purchase: &models.YearInReviewPurchaseRow{AmountText: "900", TxnDate: first, Description: &desc},
+	}
+	months := []models.YearInReviewMonth{
+		{Month: 1, MoneyOut: d(0)},
+		{Month: 2, MoneyOut: d(0)},
+		{Month: 3, MoneyOut: d(1020)},
+	}
+
+	cal := utils.YearInReviewCalendar(p, months)
+
+	if cal == nil {
+		t.Fatal("calendar is nil")
+	}
+	if cal.QuietestMonth != nil {
+		t.Errorf("quietest = %+v, want nil: only March counts", cal.QuietestMonth)
+	}
+	if cal.BusiestWeekday == nil || cal.BusiestWeekday.Weekday != 5 {
+		t.Errorf("busiest = %+v, want Friday: same count, more spent", cal.BusiestWeekday)
+	}
+	if cal.DaysCounted != 10 || cal.NoSpendDays != 7 {
+		t.Errorf("days = %d, no-spend = %d, want 10 and 7", cal.DaysCounted, cal.NoSpendDays)
+	}
+	if cal.BiggestPurchase == nil || cal.BiggestPurchase.CategoryName != "Uncategorized" || !cal.BiggestPurchase.Amount.Equal(d(900)) {
+		t.Errorf("biggest = %+v, want 900, Uncategorized", cal.BiggestPurchase)
+	}
+}
+
+func TestYearInReviewInvestments_GrowthReturnAndMoves(t *testing.T) {
+	price := func(s string) *string { return &s }
+	b := &models.YearInReviewBalances{
+		Start:              []models.AccountBalanceAtRow{{Type: "investment", Subtype: "brokerage", Classification: "asset", BalanceText: "10000"}},
+		End:                []models.AccountBalanceAtRow{{Type: "investment", Subtype: "brokerage", Classification: "asset", BalanceText: "13000"}},
+		InvestmentNetAdded: d(2000),
+		AssetPrices: []models.AssetPriceMoveRow{
+			{Ticker: "AAA", StartPriceText: price("100"), EndPriceText: price("150")},
+			{Ticker: "AAA", StartPriceText: price("100"), EndPriceText: price("10")},
+			{Ticker: "BBB", StartPriceText: price("50"), EndPriceText: price("40")},
+			{Ticker: "CCC", EndPriceText: price("40")},
+		},
+	}
+
+	inv := utils.YearInReviewInvestments(b, d(1500))
+
+	if inv == nil || !inv.Growth.Equal(d(1000)) || !inv.PutIn.Equal(d(1500)) {
+		t.Fatalf("investments = %+v, want growth 1000 and put in 1500", inv)
+	}
+	if inv.ReturnPct == nil || math.Abs(*inv.ReturnPct-1000.0/11000.0*100) > 0.001 {
+		t.Errorf("return = %v, want growth over start plus half the money added", inv.ReturnPct)
+	}
+	if inv.Best == nil || inv.Best.Ticker != "AAA" || inv.Best.ChangePct != 50 {
+		t.Errorf("best = %+v, want AAA +50%%, first row per ticker", inv.Best)
+	}
+	if inv.Worst == nil || inv.Worst.Ticker != "BBB" || inv.Worst.ChangePct != -20 {
+		t.Errorf("worst = %+v, want BBB -20%%", inv.Worst)
+	}
+}
+
+func TestPickMoneyType_FirstMatchWins(t *testing.T) {
+	pct := func(v float64) *float64 { return &v }
+	base := func() *models.YearInReview {
+		months := make([]models.YearInReviewMonth, 12)
+		for i := range months {
+			months[i] = models.YearInReviewMonth{Month: i + 1, Kept: d(100)}
+		}
+		return &models.YearInReview{
+			Year:        2024,
+			PeriodStart: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+			PeriodEnd:   time.Date(2024, 12, 31, 0, 0, 0, 0, time.UTC),
+			Intro:       models.YearInReviewIntro{TransactionCount: 10},
+			Months:      months,
+			NetWorth:    &models.YearInReviewNetWorth{Pct: pct(30)},
+			MoneyIn:     &models.YearInReviewMoneyIn{Total: d(1000)},
+			Flow:        &models.YearlySankeyData{DebtRepayments: d(200), Investments: d(200)},
+			SavingsRate: &models.YearInReviewSavingsRate{Rate: 25},
+			Necessity:   &models.YearInReviewNecessity{Current: models.NecessitySplit{NeedsPct: 50, WantsPct: 30, OtherPct: 20}},
+		}
+	}
+
+	steps := []struct {
+		name  string
+		strip func(r *models.YearInReview)
+		want  models.YearInReviewMoneyType
+	}{
+		{"net worth counts with the filter off", func(r *models.YearInReview) {}, models.MoneyTypeBigClimber},
+		{"net worth is skipped with the filter on", func(r *models.YearInReview) { r.CheckingOnly = true }, models.MoneyTypeDebtCrusher},
+		{"investments", func(r *models.YearInReview) { r.Flow.DebtRepayments = d(0) }, models.MoneyTypeInvestor},
+		{"saver", func(r *models.YearInReview) { r.Flow.Investments = d(0) }, models.MoneyTypeSteadySaver},
+		{"balanced", func(r *models.YearInReview) { r.Months[0].Kept, r.Months[1].Kept, r.Months[2].Kept = d(0), d(0), d(0) }, models.MoneyTypeBalanced},
+		{"tracker", func(r *models.YearInReview) { r.Necessity = nil }, models.MoneyTypeTracker},
+		{"nothing logged", func(r *models.YearInReview) { r.Intro.TransactionCount = 0 }, ""},
+	}
+
+	r := base()
+	for _, step := range steps {
+		step.strip(r)
+		if got := utils.PickMoneyType(r); got != step.want {
+			t.Errorf("%s: got %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
+func keptMonths(kept ...*int) []models.YearInReviewMonth {
+	months := make([]models.YearInReviewMonth, len(kept))
+	for i, k := range kept {
+		months[i].Month = i + 1
+		if k != nil {
+			months[i].MoneyIn, months[i].Kept = d(1), d(*k)
+		}
+	}
+	return months
+}
+
+func ints(vals ...int) []*int {
+	out := make([]*int, len(vals))
+	for i := range vals {
+		out[i] = &vals[i]
+	}
+	return out
+}
+
+func TestTypicalMonthKept(t *testing.T) {
+	cases := map[string]struct {
+		months  []*int
+		partial bool
+		want    *int
+	}{
+		"a spike month does not pull the median": {months: ints(1000, 1100, 5000, 900, 1200), want: ptr(1100)},
+		"an even count averages the middle two":  {months: ints(1000, 2000, 3000, 4000), want: ptr(2500)},
+		"the current part month is left out":     {months: ints(1000, 1000, 1000, -9000), partial: true, want: ptr(1000)},
+		"months before the first activity skip":  {months: append([]*int{nil, nil}, ints(1500, 1600, 1700)...), want: ptr(1600)},
+		"too few months gives no pace":           {months: append([]*int{nil}, ints(1500, 1600)...), want: nil},
+	}
+	for name, tc := range cases {
+		got := utils.TypicalMonthKept(&models.YearInReview{Months: keptMonths(tc.months...), IsPartial: tc.partial})
+		switch {
+		case tc.want == nil && got != nil:
+			t.Errorf("%s: got %s, want nil", name, got)
+		case tc.want != nil && (got == nil || !got.Equal(d(*tc.want))):
+			t.Errorf("%s: got %v, want %d", name, got, *tc.want)
+		}
+	}
+}
+
+func ptr(v int) *int { return &v }
+
+func TestYearInReviewOutlook_AheadHidesFallingNetWorth(t *testing.T) {
+	today := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	created := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	r := &models.YearInReview{
+		PeriodStart: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		PeriodEnd:   today,
+		IsPartial:   true,
+		Months:      keptMonths(ints(-100, -100, -100, -100, -100, -100, -100, -100, -100, -100, -100, 0)...),
+		NetWorth:    &models.YearInReviewNetWorth{End: models.ChartPoint{Date: today, Value: d(18000)}},
+		MoneyOut:    &models.YearInReviewMoneyOut{AvgPerMonth: d(1000)},
+	}
+	loan := func(balance string) []models.AccountBalanceAtRow {
+		return []models.AccountBalanceAtRow{
+			{Type: "loan", Subtype: "personal", Classification: "liability", BalanceText: balance},
+			{Type: "cash", Subtype: "savings", Classification: "asset", BalanceText: "6000"},
+		}
+	}
+	b := &models.YearInReviewBalances{
+		Start: loan("-3300"),
+		End:   loan("-2200"),
+		Now:   loan("-2200"),
+		Goals: []models.SavingGoal{
+			{ID: 1, Name: "Trip", Status: models.SavingGoalStatusActive, TargetAmount: d(1000), CurrentAmount: d(400), CreatedAt: created},
+			{ID: 2, Name: "Idle", Status: models.SavingGoalStatusActive, TargetAmount: d(1000), CurrentAmount: d(100), CreatedAt: created},
+			{ID: 3, Name: "Paused", Status: models.SavingGoalStatusPaused, TargetAmount: d(1000), CurrentAmount: d(100), CreatedAt: created},
+		},
+		GoalContributions: map[int64]decimal.Decimal{1: d(1200), 3: d(500)},
+	}
+
+	o := utils.YearInReviewOutlook(r, b, models.OutlookModeAhead, today)
+
+	if o == nil {
+		t.Fatal("outlook is nil")
+	}
+	if o.In12Months != nil || o.Milestone != nil {
+		t.Errorf("net worth line = %v / %+v, want hidden for a typical month below zero", o.In12Months, o.Milestone)
+	}
+	if len(o.Goals) != 1 || o.Goals[0].Name != "Trip" || !o.Goals[0].Month.Equal(time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("goals = %+v, want only Trip, landing in Jun 2027", o.Goals)
+	}
+	if o.Debt == nil || !o.Debt.Month.Equal(time.Date(2028, 11, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("debt = %+v, want debt-free in Nov 2028", o.Debt)
+	}
+	if o.Cushion == nil || o.Cushion.Months != 6 {
+		t.Errorf("cushion = %+v, want 6 months", o.Cushion)
+	}
+}
+
+func TestYearInReviewOutlook_HindsightComparesWithAYearLater(t *testing.T) {
+	end := time.Date(2024, 12, 31, 0, 0, 0, 0, time.UTC)
+	later := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
+	r := &models.YearInReview{
+		PeriodStart: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+		PeriodEnd:   end,
+		Months:      keptMonths(ints(1000, 1000, 1000, 1000, 5000, 1000, 1000, 1000, 1000, 1000, 1000, 1000)...),
+		NetWorth:    &models.YearInReviewNetWorth{End: models.ChartPoint{Date: end, Value: d(22000)}},
+	}
+	b := &models.YearInReviewBalances{NetWorthNextYear: &models.ChartPoint{Date: later, Value: d(30000)}}
+
+	o := utils.YearInReviewOutlook(r, b, models.OutlookModeHindsight, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+
+	if o == nil || o.Hindsight == nil {
+		t.Fatalf("outlook = %+v, want hindsight", o)
+	}
+	if !o.Hindsight.Projected.Equal(d(34000)) || !o.Hindsight.Actual.Equal(d(30000)) {
+		t.Errorf("hindsight = %+v, want 34000 projected (typical month 1000) and 30000 actual", o.Hindsight)
+	}
+	if o.Milestone != nil || o.Goals != nil {
+		t.Error("hindsight should not look ahead")
+	}
+}
+
+func TestYearInReviewOutlook_MilestoneIsAFewMonthsOut(t *testing.T) {
+	today := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	r := &models.YearInReview{
+		PeriodStart: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		PeriodEnd:   today,
+		IsPartial:   true,
+		Months:      keptMonths(ints(1900, 1900, 1900, 1900, 1900, 1900, 1900, 1900, 1900, 1900, 1900, 0)...),
+	}
+	b := &models.YearInReviewBalances{NetWorthNow: &models.ChartPoint{Date: today, Value: d(69600)}}
+
+	o := utils.YearInReviewOutlook(r, b, models.OutlookModeAhead, today)
+
+	if o == nil || o.Milestone == nil {
+		t.Fatalf("outlook = %+v, want a milestone", o)
+	}
+	if !o.MonthlyPace.Equal(d(1900)) {
+		t.Errorf("pace = %s, want 1900", o.MonthlyPace)
+	}
+	if !o.Milestone.Amount.Equal(d(80000)) || !o.Milestone.Month.Equal(time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("milestone = %+v, want 80000 in Jun 2027: 70000 is under 3 months away", o.Milestone)
 	}
 }

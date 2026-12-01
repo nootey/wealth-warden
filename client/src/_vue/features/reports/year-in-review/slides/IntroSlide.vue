@@ -13,7 +13,7 @@ const stats = computed(() => [
 
 const line = computed(() => {
   if (props.review.intro.transaction_count > 0) {
-    return "Here is how your money moved this year.";
+    return "Your year in numbers.";
   }
   return props.review.checking_only
     ? "No checking account activity in this period yet. Turn off checking only to see every account."

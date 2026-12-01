@@ -72,6 +72,8 @@ type InvestmentRepositoryInterface interface {
 	FindTaxSettings(ctx context.Context, tx *gorm.DB, userID int64) (models.InvestmentTaxSettings, error)
 	UpsertTaxSettings(ctx context.Context, tx *gorm.DB, record models.InvestmentTaxSettings) error
 	FetchPortfolioAllocation(ctx context.Context, tx *gorm.DB, userID int64, currency string) ([]models.AllocationAssetRow, error)
+	FetchIncomeAndFeesBetween(ctx context.Context, tx *gorm.DB, userID int64, currency string, from, to time.Time) (income, fees decimal.Decimal, err error)
+	FetchAssetPriceMovesBetween(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) ([]models.AssetPriceMoveRow, error)
 	FetchReturnFlows(ctx context.Context, tx *gorm.DB, userID int64, currency string) ([]models.ReturnFlowRow, error)
 }
 
@@ -1272,4 +1274,103 @@ func (r *InvestmentRepository) FetchPortfolioAllocation(ctx context.Context, tx 
 	}
 
 	return rows, nil
+}
+
+// Income is counted after tax withheld, like the portfolio returns. A missing rate counts
+// at 1, also like the portfolio returns.
+func (r *InvestmentRepository) FetchIncomeAndFeesBetween(ctx context.Context, tx *gorm.DB, userID int64, currency string, from, to time.Time) (income, fees decimal.Decimal, err error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	query := `
+		SELECT
+			(SELECT COALESCE(SUM((i.amount - COALESCE(i.tax_withheld, 0)) * COALESCE(erh.rate, 1)), 0)
+			 FROM investment_income i
+			 JOIN investment_assets ia ON ia.id = i.asset_id
+			 JOIN accounts a ON a.id = ia.account_id
+			 LEFT JOIN LATERAL (
+				SELECT e.rate FROM exchange_rate_history e
+				WHERE e.from_currency = i.currency AND e.to_currency = ? AND e.as_of <= i.txn_date
+				ORDER BY e.as_of DESC LIMIT 1
+			 ) erh ON i.currency <> ?
+			 WHERE i.user_id = ?
+			   AND a.include_in_net_worth = TRUE
+			   AND i.txn_date >= ? AND i.txn_date < ?
+			)::text AS income_text,
+			(SELECT COALESCE(SUM(t.fee * COALESCE(erh.rate, 1)), 0)
+			 FROM investment_trades t
+			 JOIN investment_assets ia ON ia.id = t.asset_id
+			 JOIN accounts a ON a.id = ia.account_id
+			 LEFT JOIN LATERAL (
+				SELECT e.rate FROM exchange_rate_history e
+				WHERE e.from_currency = t.currency AND e.to_currency = ? AND e.as_of <= t.txn_date
+				ORDER BY e.as_of DESC LIMIT 1
+			 ) erh ON t.currency <> ?
+			 WHERE t.user_id = ?
+			   AND a.include_in_net_worth = TRUE
+			   AND t.txn_date >= ? AND t.txn_date < ?
+			)::text AS fees_text
+	`
+
+	var incomeText, feesText string
+	err = db.Raw(query,
+		currency, currency, userID, from, to,
+		currency, currency, userID, from, to,
+	).Row().Scan(&incomeText, &feesText)
+	if err != nil {
+		return decimal.Zero, decimal.Zero, err
+	}
+	if income, err = decimal.NewFromString(incomeText); err != nil {
+		return decimal.Zero, decimal.Zero, err
+	}
+	if fees, err = decimal.NewFromString(feesText); err != nil {
+		return decimal.Zero, decimal.Zero, err
+	}
+	return income, fees, nil
+}
+
+func (r *InvestmentRepository) FetchAssetPriceMovesBetween(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) ([]models.AssetPriceMoveRow, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var rows []models.AssetPriceMoveRow
+
+	query := `
+		SELECT
+			ia.ticker,
+			ia.name,
+			sp.price::text AS start_price_text,
+			ep.price::text AS end_price_text
+		FROM investment_assets ia
+		JOIN accounts a ON a.id = ia.account_id
+		JOIN LATERAL (
+			SELECT MIN(t.txn_date) AS first_trade, MAX(t.txn_date) AS last_trade
+			FROM investment_trades t
+			WHERE t.asset_id = ia.id
+		) tr ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT p.price FROM ticker_price_history p
+			WHERE p.ticker = ia.ticker AND p.as_of <= GREATEST(?::date, tr.first_trade)
+			ORDER BY p.as_of DESC LIMIT 1
+		) sp ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT p.price FROM ticker_price_history p
+			WHERE p.ticker = ia.ticker AND p.as_of <= ?::date
+			ORDER BY p.as_of DESC LIMIT 1
+		) ep ON TRUE
+		WHERE ia.user_id = ?
+		  AND a.include_in_net_worth = TRUE
+		  AND tr.first_trade <= ?::date
+		  AND (ia.quantity > 0 OR tr.last_trade >= ?::date)
+		ORDER BY ia.ticker, ia.id
+	`
+
+	err := db.Raw(query, from, to, userID, to, from).Scan(&rows).Error
+	return rows, err
 }

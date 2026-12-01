@@ -100,7 +100,7 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 	investmentService := services.NewInvestmentService(logger.Named("investment_sev"), investmentRepo, accountRepo, balanceRepo, transactionRepo, settingsRepo, jobDispatcher, priceFetcher)
 	notesService := services.NewNotesService(notesRepo, jobDispatcher)
 	rulesService := services.NewRulesService(rulesRepo, transactionRepo, jobDispatcher)
-	analyticsService := services.NewAnalyticsService(analyticsRepo, accountRepo, transactionRepo, settingsRepo, jobDispatcher)
+	analyticsService := services.NewAnalyticsService(analyticsRepo, accountRepo, transactionRepo, settingsRepo, savingsRepo, investmentRepo, jobDispatcher)
 	backOfficeService := services.NewBackofficeService(logger.Named("backoffice_srv"), jobDispatcher, backOfficeRepo, investmentService)
 	jobService := services.NewJobService(logger.Named("job_srv"), jobRepo, jobManager, jobDispatcher, hub)
 	savingsService := services.NewSavingsService(savingsRepo, accountRepo, balanceRepo, jobDispatcher)

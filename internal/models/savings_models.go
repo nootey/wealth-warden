@@ -106,3 +106,10 @@ type SavingContributionReq struct {
 	Month  string          `json:"month" validate:"required"`
 	Note   *string         `json:"note,omitempty"`
 }
+
+type GoalCompletedRow struct {
+	GoalID      int64
+	Name        string
+	TargetText  string
+	CompletedOn time.Time
+}

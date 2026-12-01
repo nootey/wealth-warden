@@ -30,6 +30,10 @@ type AnalyticsRepositoryInterface interface {
 	FetchLedgerActivityBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) (models.YearInReviewActivityRow, error)
 	FetchMonthlyTotalsBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.MonthlyTotalsRow, error)
 	FetchCategoryTotalsBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.YearlyCategoryRow, error)
+	FetchWeekdaySpendBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.YearInReviewWeekdayRow, error)
+	FetchLargestExpenseBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) (*models.YearInReviewPurchaseRow, error)
+	FetchAccountBalancesAt(ctx context.Context, tx *gorm.DB, userID int64, currency string, asOf time.Time) ([]models.AccountBalanceAtRow, error)
+	FetchInvestmentNetAddedBetween(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) (decimal.Decimal, error)
 	GetAvailableStatsYears(ctx context.Context, tx *gorm.DB, accID *int64, userID int64, includeMonths bool) ([]models.AvailableStatsYear, error)
 	CountReports(ctx context.Context, tx *gorm.DB, userID int64) (int64, error)
 	FindReports(ctx context.Context, tx *gorm.DB, userID int64, ks utils.Keyset) ([]models.Report, error)
@@ -719,6 +723,143 @@ func (r *AnalyticsRepository) FetchCategoryTotalsBetween(ctx context.Context, tx
 	}
 
 	return rows, nil
+}
+
+func (r *AnalyticsRepository) FetchWeekdaySpendBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.YearInReviewWeekdayRow, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var rows []models.YearInReviewWeekdayRow
+
+	if len(accountIDs) == 0 {
+		return rows, nil
+	}
+
+	query := `
+	  SELECT
+	    EXTRACT(DOW FROM txn_date)::int AS weekday,
+	    COUNT(*)                        AS txn_count,
+	    COALESCE(SUM(amount),0)::text   AS outflow_text,
+	    COUNT(DISTINCT txn_date)::int   AS spend_days
+	  FROM transactions
+	  WHERE user_id = ?
+	    AND account_id IN ?
+	    AND transaction_type = 'ledger'
+	    AND direction = 'expense'
+	    AND txn_date >= ? AND txn_date < ?
+	    AND deleted_at IS NULL
+	  GROUP BY weekday
+	  ORDER BY weekday
+	`
+
+	err := db.Raw(query, userID, accountIDs, from, to).Scan(&rows).Error
+	return rows, err
+}
+
+func (r *AnalyticsRepository) FetchLargestExpenseBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) (*models.YearInReviewPurchaseRow, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	if len(accountIDs) == 0 {
+		return nil, nil
+	}
+
+	query := `
+	  SELECT
+	    t.amount::text   AS amount_text,
+	    t.txn_date,
+	    t.description,
+	    c.display_name   AS category_name
+	  FROM transactions t
+	  LEFT JOIN categories c ON c.id = t.category_id
+	  WHERE t.user_id = ?
+	    AND t.account_id IN ?
+	    AND t.transaction_type = 'ledger'
+	    AND t.direction = 'expense'
+	    AND t.txn_date >= ? AND t.txn_date < ?
+	    AND t.deleted_at IS NULL
+	  ORDER BY t.amount DESC, t.txn_date, t.id
+	  LIMIT 1
+	`
+
+	var rows []models.YearInReviewPurchaseRow
+	if err := db.Raw(query, userID, accountIDs, from, to).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+// The account view drops snapshots after an account closes, so a closed account is
+// filtered out here instead of keeping its last balance.
+func (r *AnalyticsRepository) FetchAccountBalancesAt(ctx context.Context, tx *gorm.DB, userID int64, currency string, asOf time.Time) ([]models.AccountBalanceAtRow, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var rows []models.AccountBalanceAtRow
+
+	query := `
+	  SELECT DISTINCT ON (s.account_id)
+	    s.account_id,
+	    at.type,
+	    at.sub_type     AS subtype,
+	    at.classification,
+	    s.end_balance::text AS balance_text
+	  FROM v_user_account_balance_snapshots s
+	  JOIN accounts a       ON a.id = s.account_id
+	  JOIN account_types at ON at.id = a.account_type_id
+	  WHERE s.user_id = ?
+	    AND s.currency = ?
+	    AND s.as_of <= ?
+	    AND a.include_in_net_worth = TRUE
+	    AND (a.closed_at IS NULL OR a.closed_at::date >= ?::date)
+	  ORDER BY s.account_id, s.as_of DESC
+	`
+
+	err := db.Raw(query, userID, currency, asOf, asOf).Scan(&rows).Error
+	return rows, err
+}
+
+// Openings count as money added, so a brokerage opened mid-year does not read as growth.
+// Transfers between two investment accounts cancel out in the sum.
+func (r *AnalyticsRepository) FetchInvestmentNetAddedBetween(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) (decimal.Decimal, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	query := `
+	  SELECT COALESCE(SUM(
+	    CASE WHEN t.direction = 'income' THEN t.amount ELSE -t.amount END
+	  ),0)::text
+	  FROM transactions t
+	  JOIN accounts a       ON a.id = t.account_id
+	  JOIN account_types at ON at.id = a.account_type_id
+	  WHERE t.user_id = ?
+	    AND at.type IN ('investment', 'crypto')
+	    AND a.include_in_net_worth = TRUE
+	    AND t.transaction_type IN ('transfer', 'opening')
+	    AND t.txn_date >= ? AND t.txn_date < ?
+	    AND t.deleted_at IS NULL
+	`
+
+	var text string
+	if err := db.Raw(query, userID, from, to).Row().Scan(&text); err != nil {
+		return decimal.Zero, err
+	}
+	return decimal.NewFromString(text)
 }
 
 func (r *AnalyticsRepository) GetAvailableStatsYears(ctx context.Context, tx *gorm.DB, accID *int64, userID int64, includeMonths bool) ([]models.AvailableStatsYear, error) {
