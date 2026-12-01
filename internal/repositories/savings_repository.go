@@ -29,6 +29,8 @@ type SavingsRepositoryInterface interface {
 	FindContributionByID(ctx context.Context, tx *gorm.DB, id, userID int64) (models.SavingContribution, error)
 	InsertContribution(ctx context.Context, tx *gorm.DB, record *models.SavingContribution) (int64, error)
 	DeleteContribution(ctx context.Context, tx *gorm.DB, id int64) error
+	FetchContributionTotalsBetween(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) (map[int64]decimal.Decimal, error)
+	FetchGoalsCompletedBetween(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) ([]models.GoalCompletedRow, error)
 }
 
 type SavingsRepository struct {
@@ -282,4 +284,76 @@ func (r *SavingsRepository) DeleteContribution(ctx context.Context, tx *gorm.DB,
 	db = db.WithContext(ctx)
 
 	return db.Where("id = ?", id).Delete(&models.SavingContribution{}).Error
+}
+
+func (r *SavingsRepository) FetchContributionTotalsBetween(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) (map[int64]decimal.Decimal, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var rows []struct {
+		GoalID    int64
+		TotalText string
+	}
+	err := db.Raw(`
+		SELECT goal_id, SUM(amount)::text AS total_text
+		FROM saving_contributions
+		WHERE user_id = ? AND month >= ? AND month < ?
+		GROUP BY goal_id
+	`, userID, from, to).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	totals := make(map[int64]decimal.Decimal, len(rows))
+	for _, row := range rows {
+		total, err := decimal.NewFromString(row.TotalText)
+		if err != nil {
+			return nil, err
+		}
+		totals[row.GoalID] = total
+	}
+	return totals, nil
+}
+
+// There is no completed_at column. A goal completes in the month its running contributions
+// first reach the target. A goal marked completed without reaching it falls back to updated_at.
+func (r *SavingsRepository) FetchGoalsCompletedBetween(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) ([]models.GoalCompletedRow, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var rows []models.GoalCompletedRow
+	err := db.Raw(`
+		WITH running AS (
+			SELECT c.goal_id, c.month,
+			       SUM(c.amount) OVER (PARTITION BY c.goal_id ORDER BY c.month, c.id) AS total
+			FROM saving_contributions c
+			WHERE c.user_id = ?
+		),
+		reached AS (
+			SELECT r.goal_id, MIN(r.month) AS reached_on
+			FROM running r
+			JOIN saving_goals g ON g.id = r.goal_id
+			WHERE r.total >= g.target_amount
+			GROUP BY r.goal_id
+		)
+		SELECT g.id AS goal_id,
+		       g.name,
+		       g.target_amount::text AS target_text,
+		       COALESCE(rc.reached_on, g.updated_at::date) AS completed_on
+		FROM saving_goals g
+		LEFT JOIN reached rc ON rc.goal_id = g.id
+		WHERE g.user_id = ?
+		  AND g.target_amount > 0
+		  AND (rc.reached_on IS NOT NULL OR g.status = 'completed')
+		  AND COALESCE(rc.reached_on, g.updated_at::date) >= ?
+		  AND COALESCE(rc.reached_on, g.updated_at::date) < ?
+		ORDER BY completed_on, g.id
+	`, userID, userID, from, to).Scan(&rows).Error
+	return rows, err
 }

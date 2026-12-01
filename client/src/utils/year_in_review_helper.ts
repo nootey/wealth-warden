@@ -55,8 +55,39 @@ const yearInReviewHelper = {
     if (review.necessity) slides.push("necessity");
     if (review.flow) slides.push("flow");
     if (review.savings_rate) slides.push("savings_rate");
+    if (review.calendar) slides.push("calendar");
+    if (review.goals) slides.push("goals");
+    if (review.investments) slides.push("investments");
+    if (review.debt) slides.push("debt");
+    if (review.money_type) slides.push("money_type");
+    if (review.outlook) slides.push("outlook");
     slides.push("wrap_up");
     return slides;
+  },
+
+  // Balance slides do not flow through checking, so they always cover every account.
+  slideScope(slide: YearInReviewSlide, checkingOnly: boolean): string {
+    const balanceSlides: YearInReviewSlide[] = [
+      "net_worth",
+      "goals",
+      "investments",
+      "outlook",
+    ];
+    return this.scopeLabel(
+      balanceSlides.includes(slide) ? false : checkingOnly,
+    );
+  },
+
+  // Jan 7, 2024 was a Sunday, and the backend counts weekdays from Sunday as 0.
+  weekdayName(weekday: number): string {
+    return new Intl.DateTimeFormat(navigator.language, {
+      weekday: "long",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(2024, 0, 7 + weekday)));
+  },
+
+  monthYear(date: string): string {
+    return dateHelper.formatDate(date, false, "MMM YYYY", true);
   },
 
   pct(value: number, decimals = 0): string {

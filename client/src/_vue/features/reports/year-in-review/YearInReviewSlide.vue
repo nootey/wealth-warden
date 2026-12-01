@@ -9,6 +9,12 @@ import MoversSlide from "./slides/MoversSlide.vue";
 import NecessitySlide from "./slides/NecessitySlide.vue";
 import FlowSlide from "./slides/FlowSlide.vue";
 import SavingsRateSlide from "./slides/SavingsRateSlide.vue";
+import CalendarSlide from "./slides/CalendarSlide.vue";
+import GoalsSlide from "./slides/GoalsSlide.vue";
+import InvestmentsSlide from "./slides/InvestmentsSlide.vue";
+import DebtSlide from "./slides/DebtSlide.vue";
+import MoneyTypeSlide from "./slides/MoneyTypeSlide.vue";
+import OutlookSlide from "./slides/OutlookSlide.vue";
 import WrapUpSlide from "./slides/WrapUpSlide.vue";
 import yearInReviewHelper from "../../../../utils/year_in_review_helper.ts";
 import type {
@@ -32,14 +38,23 @@ const titles: Record<YearInReviewSlide, string> = {
   necessity: "Needs and wants",
   flow: "Where it went",
   savings_rate: "Savings rate",
+  calendar: "Your calendar",
+  goals: "Goals",
+  investments: "Investments",
+  debt: "Debt",
+  money_type: "Money type",
+  outlook: "Looking ahead",
   wrap_up: "Wrap-up",
 };
 
-// Net worth is a balance, not a checking flow, so it always covers every account.
+const title = computed(() =>
+  props.slide === "outlook" && props.review.outlook?.mode === "hindsight"
+    ? "How it played out"
+    : titles[props.slide],
+);
+
 const scope = computed(() =>
-  props.slide === "net_worth"
-    ? yearInReviewHelper.scopeLabel(false)
-    : yearInReviewHelper.scopeLabel(props.review.checking_only),
+  yearInReviewHelper.slideScope(props.slide, props.review.checking_only),
 );
 </script>
 
@@ -47,7 +62,7 @@ const scope = computed(() =>
   <div class="flex flex-col h-full w-full gap-6 p-6 md:p-10">
     <div class="flex flex-row items-center justify-between gap-2">
       <span class="text-xs font-semibold uppercase tracking-widest text-muted">
-        {{ titles[slide] }}
+        {{ title }}
       </span>
       <Tag :value="scope" severity="secondary" icon="pi pi-wallet" rounded />
     </div>
@@ -99,6 +114,43 @@ const scope = computed(() =>
         v-else-if="slide === 'savings_rate' && review.savings_rate"
         :savings-rate="review.savings_rate"
         :currency="review.currency"
+        :partial="review.is_partial"
+        :income-change="review.money_in?.comparison?.change_pct"
+        :spend-change="review.money_out?.comparison?.change_pct"
+      />
+      <CalendarSlide
+        v-else-if="slide === 'calendar' && review.calendar"
+        :calendar="review.calendar"
+        :currency="review.currency"
+        :partial="review.is_partial"
+      />
+      <GoalsSlide
+        v-else-if="slide === 'goals' && review.goals"
+        :goals="review.goals"
+        :currency="review.currency"
+      />
+      <InvestmentsSlide
+        v-else-if="slide === 'investments' && review.investments"
+        :investments="review.investments"
+        :currency="review.currency"
+        :checking-only="review.checking_only"
+      />
+      <DebtSlide
+        v-else-if="slide === 'debt' && review.debt"
+        :debt="review.debt"
+        :currency="review.currency"
+        :partial="review.is_partial"
+      />
+      <MoneyTypeSlide
+        v-else-if="slide === 'money_type' && review.money_type"
+        :review="review"
+        :type="review.money_type"
+      />
+      <OutlookSlide
+        v-else-if="slide === 'outlook' && review.outlook"
+        :outlook="review.outlook"
+        :currency="review.currency"
+        :year="review.year"
         :partial="review.is_partial"
       />
       <WrapUpSlide v-else-if="slide === 'wrap_up'" :review="review" />

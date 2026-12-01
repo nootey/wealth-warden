@@ -8,8 +8,41 @@ import (
 )
 
 const (
-	CategoryChangesLimit         = 5
-	YearInReviewTopCategoryLimit = 5
+	CategoryChangesLimit           = 5
+	YearInReviewTopCategoryLimit   = 5
+	YearInReviewOutlookGoalLimit   = 3
+	YearInReviewMilestoneMinMonths = 3
+	YearInReviewPaceMinMonths      = 3
+	YearInReviewMilestoneMaxMonths = 120
+)
+
+type YearInReviewMoneyType string
+
+const (
+	MoneyTypeBigClimber  YearInReviewMoneyType = "big_climber"
+	MoneyTypeDebtCrusher YearInReviewMoneyType = "debt_crusher"
+	MoneyTypeInvestor    YearInReviewMoneyType = "investor"
+	MoneyTypeSteadySaver YearInReviewMoneyType = "steady_saver"
+	MoneyTypeBalanced    YearInReviewMoneyType = "balanced"
+	MoneyTypeTracker     YearInReviewMoneyType = "tracker"
+)
+
+const (
+	MoneyTypeBigClimberPct     = 25.0
+	MoneyTypeDebtCrusherPct    = 15.0
+	MoneyTypeInvestorPct       = 15.0
+	MoneyTypeSteadySaverRate   = 20.0
+	MoneyTypeSteadySaverMonths = 10
+	MoneyTypeBalancedMaxNeeds  = 60.0
+	MoneyTypeBalancedMaxWants  = 35.0
+	MoneyTypeBalancedMaxOther  = 30.0
+)
+
+type YearInReviewOutlookMode string
+
+const (
+	OutlookModeAhead     YearInReviewOutlookMode = "ahead"
+	OutlookModeHindsight YearInReviewOutlookMode = "hindsight"
 )
 
 type ChartPoint struct {
@@ -278,6 +311,12 @@ type YearInReview struct {
 	Necessity     *YearInReviewNecessity   `json:"necessity,omitempty"`
 	Flow          *YearlySankeyData        `json:"flow,omitempty"`
 	SavingsRate   *YearInReviewSavingsRate `json:"savings_rate,omitempty"`
+	Calendar      *YearInReviewCalendar    `json:"calendar,omitempty"`
+	Goals         *YearInReviewGoals       `json:"goals,omitempty"`
+	Investments   *YearInReviewInvestments `json:"investments,omitempty"`
+	Debt          *YearInReviewDebt        `json:"debt,omitempty"`
+	MoneyType     YearInReviewMoneyType    `json:"money_type,omitempty"`
+	Outlook       *YearInReviewOutlook     `json:"outlook,omitempty"`
 }
 
 type YearInReviewIntro struct {
@@ -345,6 +384,139 @@ type YearInReviewRun struct {
 	EndMonth   int `json:"end_month"`
 }
 
+// Weekday follows Postgres DOW and JS getDay: 0 is Sunday.
+type YearInReviewWeekday struct {
+	Weekday int             `json:"weekday"`
+	Count   int64           `json:"count"`
+	Amount  decimal.Decimal `json:"amount"`
+}
+
+type YearInReviewPurchase struct {
+	Amount       decimal.Decimal `json:"amount"`
+	Date         time.Time       `json:"date"`
+	Description  *string         `json:"description,omitempty"`
+	CategoryName string          `json:"category_name"`
+}
+
+type YearInReviewCalendar struct {
+	PriciestMonth   *YearInReviewMonthAmount `json:"priciest_month,omitempty"`
+	QuietestMonth   *YearInReviewMonthAmount `json:"quietest_month,omitempty"`
+	BusiestWeekday  *YearInReviewWeekday     `json:"busiest_weekday,omitempty"`
+	NoSpendDays     int                      `json:"no_spend_days"`
+	DaysCounted     int                      `json:"days_counted"`
+	BiggestPurchase *YearInReviewPurchase    `json:"biggest_purchase,omitempty"`
+}
+
+type YearInReviewGoalDone struct {
+	Name        string          `json:"name"`
+	Target      decimal.Decimal `json:"target"`
+	CompletedOn time.Time       `json:"completed_on"`
+}
+
+type YearInReviewGoalProgress struct {
+	Name        string          `json:"name"`
+	Current     decimal.Decimal `json:"current"`
+	Target      decimal.Decimal `json:"target"`
+	ProgressPct float64         `json:"progress_pct"`
+}
+
+type YearInReviewGoals struct {
+	Completed   []YearInReviewGoalDone    `json:"completed"`
+	Contributed decimal.Decimal           `json:"contributed"`
+	Closest     *YearInReviewGoalProgress `json:"closest,omitempty"`
+}
+
+type YearInReviewAssetMove struct {
+	Ticker    string  `json:"ticker"`
+	Name      string  `json:"name"`
+	ChangePct float64 `json:"change_pct"`
+}
+
+type YearInReviewInvestments struct {
+	PutIn      decimal.Decimal        `json:"put_in"`
+	StartValue decimal.Decimal        `json:"start_value"`
+	EndValue   decimal.Decimal        `json:"end_value"`
+	NetAdded   decimal.Decimal        `json:"net_added"`
+	Growth     decimal.Decimal        `json:"growth"`
+	ReturnPct  *float64               `json:"return_pct,omitempty"`
+	Dividends  decimal.Decimal        `json:"dividends"`
+	Fees       decimal.Decimal        `json:"fees"`
+	Best       *YearInReviewAssetMove `json:"best,omitempty"`
+	Worst      *YearInReviewAssetMove `json:"worst,omitempty"`
+}
+
+// Balances are what is owed, so they are positive.
+type YearInReviewDebt struct {
+	Repaid       decimal.Decimal `json:"repaid"`
+	StartBalance decimal.Decimal `json:"start_balance"`
+	EndBalance   decimal.Decimal `json:"end_balance"`
+}
+
+type YearInReviewMilestone struct {
+	Amount decimal.Decimal `json:"amount"`
+	Month  time.Time       `json:"month"`
+}
+
+type YearInReviewGoalETA struct {
+	Name        string          `json:"name"`
+	Remaining   decimal.Decimal `json:"remaining"`
+	MonthlyPace decimal.Decimal `json:"monthly_pace"`
+	Month       time.Time       `json:"month"`
+	TargetDate  *time.Time      `json:"target_date,omitempty"`
+}
+
+type YearInReviewDebtETA struct {
+	Balance        decimal.Decimal `json:"balance"`
+	MonthlyPaydown decimal.Decimal `json:"monthly_paydown"`
+	Month          time.Time       `json:"month"`
+}
+
+type YearInReviewHindsight struct {
+	Projected decimal.Decimal `json:"projected"`
+	Actual    decimal.Decimal `json:"actual"`
+	AsOf      time.Time       `json:"as_of"`
+}
+
+type YearInReviewCushion struct {
+	Cash   decimal.Decimal `json:"cash"`
+	Months float64         `json:"months"`
+}
+
+type YearInReviewOutlook struct {
+	Mode        YearInReviewOutlookMode `json:"mode"`
+	AsOf        time.Time               `json:"as_of"`
+	NetWorthNow *decimal.Decimal        `json:"net_worth_now,omitempty"`
+	MonthlyPace *decimal.Decimal        `json:"monthly_pace,omitempty"`
+	In12Months  *decimal.Decimal        `json:"in_12_months,omitempty"`
+	Milestone   *YearInReviewMilestone  `json:"milestone,omitempty"`
+	Goals       []YearInReviewGoalETA   `json:"goals,omitempty"`
+	Debt        *YearInReviewDebtETA    `json:"debt,omitempty"`
+	Hindsight   *YearInReviewHindsight  `json:"hindsight,omitempty"`
+	Cushion     *YearInReviewCushion    `json:"cushion,omitempty"`
+}
+
+type YearInReviewWeekdayRow struct {
+	Weekday     int
+	TxnCount    int64
+	OutflowText string
+	SpendDays   int
+}
+
+type YearInReviewPurchaseRow struct {
+	AmountText   string
+	TxnDate      time.Time
+	Description  *string
+	CategoryName *string
+}
+
+type AccountBalanceAtRow struct {
+	AccountID      int64
+	Type           string
+	Subtype        string
+	Classification string
+	BalanceText    string
+}
+
 type YearInReviewActivityRow struct {
 	TxnCount     int64
 	AccountCount int
@@ -362,6 +534,23 @@ type YearInReviewPeriod struct {
 	Categories []YearlyCategoryRow
 	Transfers  []Transfer
 	Excluded   []Transfer
+	Weekdays   []YearInReviewWeekdayRow
+	Purchase   *YearInReviewPurchaseRow
+}
+
+type YearInReviewBalances struct {
+	Start              []AccountBalanceAtRow
+	End                []AccountBalanceAtRow
+	Now                []AccountBalanceAtRow
+	InvestmentNetAdded decimal.Decimal
+	Dividends          decimal.Decimal
+	Fees               decimal.Decimal
+	AssetPrices        []AssetPriceMoveRow
+	Goals              []SavingGoal
+	GoalContributions  map[int64]decimal.Decimal
+	GoalsCompleted     []GoalCompletedRow
+	NetWorthNow        *ChartPoint
+	NetWorthNextYear   *ChartPoint
 }
 
 type NetWorthQuery struct {

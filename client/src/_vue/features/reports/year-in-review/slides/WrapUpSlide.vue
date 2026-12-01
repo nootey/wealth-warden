@@ -53,8 +53,8 @@ const topCategory = computed(() => props.review.top_categories?.[0]);
 <template>
   <div class="flex flex-col gap-8">
     <span class="text-4xl md:text-6xl font-bold tracking-tight">
-      That was your {{ review.year }}
-      <span v-if="review.is_partial" class="text-muted">so far</span>
+      Your {{ review.year }} in short
+      <span v-if="review.is_partial" class="text-muted">(so far)</span>
     </span>
 
     <div
@@ -81,9 +81,6 @@ const topCategory = computed(() => props.review.top_categories?.[0]);
       Most of your spending went to
       <span class="font-semibold">{{ topCategory.category_name }}</span
       >.
-    </span>
-    <span class="text-lg text-muted">
-      You kept track of it all. That is the hard part.
     </span>
 
     <span class="text-xs text-faint">

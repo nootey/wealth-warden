@@ -353,3 +353,10 @@ type PortfolioReturns struct {
 	Portfolio      PortfolioReturnRow   `json:"portfolio"`
 	Assets         []PortfolioReturnRow `json:"assets"`
 }
+
+type AssetPriceMoveRow struct {
+	Ticker         string
+	Name           string
+	StartPriceText *string
+	EndPriceText   *string
+}

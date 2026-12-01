@@ -46,11 +46,13 @@ type AnalyticsServiceInterface interface {
 	FindReportAccountScope(ctx context.Context, userID, accountID int64) (*models.ReportAccountScope, error)
 }
 type AnalyticsService struct {
-	repo          repositories.AnalyticsRepositoryInterface
-	accRepo       repositories.AccountRepositoryInterface
-	txnRepo       repositories.TransactionRepositoryInterface
-	settingsRepo  repositories.SettingsRepositoryInterface
-	jobDispatcher jobqueue.Dispatcher
+	repo           repositories.AnalyticsRepositoryInterface
+	accRepo        repositories.AccountRepositoryInterface
+	txnRepo        repositories.TransactionRepositoryInterface
+	settingsRepo   repositories.SettingsRepositoryInterface
+	savingsRepo    repositories.SavingsRepositoryInterface
+	investmentRepo repositories.InvestmentRepositoryInterface
+	jobDispatcher  jobqueue.Dispatcher
 }
 
 func NewAnalyticsService(
@@ -58,14 +60,18 @@ func NewAnalyticsService(
 	accRepo *repositories.AccountRepository,
 	txRepo *repositories.TransactionRepository,
 	settingsRepo *repositories.SettingsRepository,
+	savingsRepo *repositories.SavingsRepository,
+	investmentRepo *repositories.InvestmentRepository,
 	jobDispatcher jobqueue.Dispatcher,
 ) *AnalyticsService {
 	return &AnalyticsService{
-		repo:          repo,
-		accRepo:       accRepo,
-		txnRepo:       txRepo,
-		settingsRepo:  settingsRepo,
-		jobDispatcher: jobDispatcher,
+		repo:           repo,
+		accRepo:        accRepo,
+		txnRepo:        txRepo,
+		settingsRepo:   settingsRepo,
+		savingsRepo:    savingsRepo,
+		investmentRepo: investmentRepo,
+		jobDispatcher:  jobDispatcher,
 	}
 }
 
@@ -1539,7 +1545,17 @@ func (s *AnalyticsService) GetYearInReview(ctx context.Context, userID int64, ye
 	if err != nil {
 		return nil, err
 	}
+	if err := s.loadYearInReviewCalendar(ctx, userID, current); err != nil {
+		return nil, err
+	}
 	previous, err := s.getYearInReviewPeriod(ctx, userID, accountIDs, checkingOnly, prevStart, prevEnd)
+	if err != nil {
+		return nil, err
+	}
+
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	mode := utils.YearInReviewOutlookModeFor(year, now)
+	balances, err := s.getYearInReviewBalances(ctx, userID, settings.DefaultCurrency, start, end, today, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -1561,6 +1577,7 @@ func (s *AnalyticsService) GetYearInReview(ctx context.Context, userID int64, ye
 		NetWorth:     utils.YearInReviewNetWorth(points),
 	}
 	utils.FillYearInReview(review, current, previous)
+	utils.FillYearInReviewBalances(review, balances, mode, today)
 
 	return review, nil
 }
@@ -1599,6 +1616,86 @@ func (s *AnalyticsService) getYearInReviewPeriod(ctx context.Context, userID int
 	}
 
 	return p, nil
+}
+
+func (s *AnalyticsService) loadYearInReviewCalendar(ctx context.Context, userID int64, p *models.YearInReviewPeriod) error {
+	if len(p.AccountIDs) == 0 {
+		return nil
+	}
+
+	to := p.End.AddDate(0, 0, 1)
+	var err error
+	if p.Weekdays, err = s.repo.FetchWeekdaySpendBetween(ctx, nil, userID, p.AccountIDs, p.Start, to); err != nil {
+		return err
+	}
+	p.Purchase, err = s.repo.FetchLargestExpenseBetween(ctx, nil, userID, p.AccountIDs, p.Start, to)
+	return err
+}
+
+func (s *AnalyticsService) getYearInReviewBalances(ctx context.Context, userID int64, currency string, start, end, today time.Time, mode models.YearInReviewOutlookMode) (*models.YearInReviewBalances, error) {
+	b := &models.YearInReviewBalances{}
+	dayBefore := start.AddDate(0, 0, -1)
+	to := end.AddDate(0, 0, 1)
+	var err error
+
+	if b.Start, err = s.repo.FetchAccountBalancesAt(ctx, nil, userID, currency, dayBefore); err != nil {
+		return nil, err
+	}
+	if b.End, err = s.repo.FetchAccountBalancesAt(ctx, nil, userID, currency, end); err != nil {
+		return nil, err
+	}
+	b.Now = b.End
+	if mode == models.OutlookModeAhead && end.Before(today) {
+		if b.Now, err = s.repo.FetchAccountBalancesAt(ctx, nil, userID, currency, today); err != nil {
+			return nil, err
+		}
+	}
+
+	if b.InvestmentNetAdded, err = s.repo.FetchInvestmentNetAddedBetween(ctx, nil, userID, start, to); err != nil {
+		return nil, err
+	}
+	if b.Dividends, b.Fees, err = s.investmentRepo.FetchIncomeAndFeesBetween(ctx, nil, userID, currency, start, to); err != nil {
+		return nil, err
+	}
+	if b.AssetPrices, err = s.investmentRepo.FetchAssetPriceMovesBetween(ctx, nil, userID, dayBefore, end); err != nil {
+		return nil, err
+	}
+
+	if b.Goals, err = s.savingsRepo.FindGoals(ctx, nil, userID); err != nil {
+		return nil, err
+	}
+	if b.GoalContributions, err = s.savingsRepo.FetchContributionTotalsBetween(ctx, nil, userID, start, to); err != nil {
+		return nil, err
+	}
+	if b.GoalsCompleted, err = s.savingsRepo.FetchGoalsCompletedBetween(ctx, nil, userID, start, to); err != nil {
+		return nil, err
+	}
+
+	switch mode {
+	case models.OutlookModeAhead:
+		date, value, err := s.repo.FetchLatestNetWorth(ctx, nil, userID, currency, nil)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if err == nil {
+			v, err := decimal.NewFromString(value)
+			if err != nil {
+				return nil, err
+			}
+			b.NetWorthNow = &models.ChartPoint{Date: date, Value: v}
+		}
+	case models.OutlookModeHindsight:
+		yearLater := time.Date(end.Year()+1, time.December, 31, 0, 0, 0, 0, time.UTC)
+		points, err := s.repo.FetchNetWorthSeries(ctx, nil, userID, currency, yearLater, yearLater, "day", nil)
+		if err != nil {
+			return nil, err
+		}
+		if len(points) > 0 {
+			b.NetWorthNextYear = &points[0]
+		}
+	}
+
+	return b, nil
 }
 
 func (s *AnalyticsService) ListReportsPaginated(ctx context.Context, userID int64, p utils.PaginationParams) ([]models.Report, *utils.Paginator, error) {

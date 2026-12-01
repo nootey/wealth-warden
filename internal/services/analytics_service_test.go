@@ -106,6 +106,8 @@ func (s *AnalyticsServiceTestSuite) TestGenerateCategoryReport_FailedDispatchMar
 		repositories.NewAccountRepository(s.TC.DB),
 		repositories.NewTransactionRepository(s.TC.DB),
 		repositories.NewSettingsRepository(s.TC.DB),
+		repositories.NewSavingsRepository(s.TC.DB),
+		repositories.NewInvestmentRepository(s.TC.DB),
 		failingDispatcher{},
 	)
 
@@ -760,4 +762,138 @@ func (s *AnalyticsServiceTestSuite) TestGetYearInReview_RejectsFutureYear() {
 	var appErr *apperr.Error
 	s.Require().ErrorAs(err, &appErr)
 	s.Equal(apperr.Invalid, appErr.Kind)
+}
+
+func (s *AnalyticsServiceTestSuite) transfer(userID, from, to, amount int64, date time.Time) {
+	_, err := s.TC.App.TransactionService.InsertTransfer(s.Ctx, userID, &models.TransferReq{
+		SourceID:      from,
+		DestinationID: to,
+		Amount:        decimal.NewFromInt(amount),
+		CreatedAt:     date,
+	})
+	s.Require().NoError(err)
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_Calendar() {
+	userID := int64(1)
+	day := func(m time.Month, d int) time.Time { return time.Date(2024, m, d, 0, 0, 0, 0, time.UTC) }
+
+	checkingID := s.openAccount(userID, "Calendar Checking", checkingTypeID)
+	s.ledger(userID, checkingID, models.TxnDirectionIncome, 5000, day(time.January, 5))
+
+	s.ledger(userID, checkingID, models.TxnDirectionExpense, 100, day(time.January, 8))
+	s.ledger(userID, checkingID, models.TxnDirectionExpense, 100, day(time.February, 5))
+	s.ledger(userID, checkingID, models.TxnDirectionExpense, 900, day(time.February, 9))
+	s.ledger(userID, checkingID, models.TxnDirectionExpense, 50, day(time.March, 4))
+
+	review, err := s.TC.App.AnalyticsService.GetYearInReview(s.Ctx, userID, 2024, true)
+	s.Require().NoError(err)
+
+	cal := review.Calendar
+	s.Require().NotNil(cal)
+	s.Require().NotNil(cal.BusiestWeekday)
+	s.Equal(int(time.Monday), cal.BusiestWeekday.Weekday)
+	s.Equal(int64(3), cal.BusiestWeekday.Count)
+	s.Require().NotNil(cal.BiggestPurchase)
+	s.True(cal.BiggestPurchase.Amount.Equal(decimal.NewFromInt(900)), "biggest %s", cal.BiggestPurchase.Amount)
+	s.Equal(362, cal.DaysCounted, "Jan 5 to Dec 31 of a leap year")
+	s.Equal(358, cal.NoSpendDays)
+	s.Require().NotNil(cal.PriciestMonth)
+	s.Equal(2, cal.PriciestMonth.Month)
+	s.Require().NotNil(cal.QuietestMonth)
+	s.Equal(4, cal.QuietestMonth.Month)
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_InvestmentsDebtAndGoals() {
+	userID := int64(1)
+	day := func(m time.Month, d int) time.Time { return time.Date(2024, m, d, 0, 0, 0, 0, time.UTC) }
+
+	checkingID := s.openAccount(userID, "Balances Checking", checkingTypeID)
+	brokerageID := s.openAccount(userID, "Balances Brokerage", brokerageTypeID)
+	cardID := s.openAccount(userID, "Balances Card", creditCardTypeID)
+	savingsID := s.openAccount(userID, "Balances Savings", savingsTypeID)
+
+	s.ledger(userID, checkingID, models.TxnDirectionIncome, 10000, day(time.January, 5))
+	s.ledger(userID, cardID, models.TxnDirectionExpense, 1000, day(time.February, 1))
+	s.transfer(userID, checkingID, savingsID, 2000, day(time.February, 1))
+	s.transfer(userID, checkingID, brokerageID, 3000, day(time.March, 1))
+	s.transfer(userID, checkingID, cardID, 400, day(time.April, 1))
+	s.ledger(userID, brokerageID, models.TxnDirectionIncome, 300, day(time.June, 1))
+
+	goalID, err := s.TC.App.SavingsService.InsertGoal(s.Ctx, userID, &models.SavingGoalReq{
+		AccountID:    savingsID,
+		Name:         "Review Goal",
+		TargetAmount: decimal.NewFromInt(1500),
+	})
+	s.Require().NoError(err)
+	for month, amount := range map[string]int64{"2024-03-01": 1000, "2024-05-01": 500} {
+		_, err := s.TC.App.SavingsService.InsertContribution(s.Ctx, userID, goalID, &models.SavingContributionReq{
+			Amount: decimal.NewFromInt(amount),
+			Month:  month,
+		})
+		s.Require().NoError(err)
+	}
+
+	review, err := s.TC.App.AnalyticsService.GetYearInReview(s.Ctx, userID, 2024, true)
+	s.Require().NoError(err)
+
+	eq := func(want int64, got decimal.Decimal, label string) {
+		s.True(decimal.NewFromInt(want).Equal(got), "%s: want %d, got %s", label, want, got)
+	}
+
+	inv := review.Investments
+	s.Require().NotNil(inv)
+	eq(3000, inv.PutIn, "put in")
+	eq(0, inv.StartValue, "start value")
+	eq(3300, inv.EndValue, "end value")
+	eq(3000, inv.NetAdded, "net added")
+	eq(300, inv.Growth, "growth")
+	s.Require().NotNil(inv.ReturnPct)
+	s.InDelta(20.0, *inv.ReturnPct, 0.001, "growth over half the money added")
+
+	debt := review.Debt
+	s.Require().NotNil(debt)
+	eq(400, debt.Repaid, "repaid")
+	eq(0, debt.StartBalance, "debt at the start")
+	eq(600, debt.EndBalance, "debt at the end")
+
+	goals := review.Goals
+	s.Require().NotNil(goals)
+	eq(1500, goals.Contributed, "contributed")
+	s.Require().Len(goals.Completed, 1)
+	s.Equal("Review Goal", goals.Completed[0].Name)
+	s.Equal(day(time.May, 1), goals.Completed[0].CompletedOn.UTC())
+	s.Nil(goals.Closest, "today's goal amounts do not belong in an older year")
+
+	s.Require().NotNil(review.Outlook)
+	s.Equal(models.OutlookModeHindsight, review.Outlook.Mode)
+	s.Require().NotNil(review.Outlook.Hindsight)
+	eq(9300, review.Outlook.Hindsight.Actual, "net worth a year later")
+	s.Nil(review.Outlook.Milestone)
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_LastYearLooksAhead() {
+	userID := int64(1)
+	lastYear := time.Now().UTC().Year() - 1
+
+	checkingID := s.openAccount(userID, "Outlook Checking", checkingTypeID)
+	for m := time.January; m <= time.December; m++ {
+		s.ledger(userID, checkingID, models.TxnDirectionIncome, 1000, time.Date(lastYear, m, 10, 0, 0, 0, 0, time.UTC))
+	}
+
+	review, err := s.TC.App.AnalyticsService.GetYearInReview(s.Ctx, userID, lastYear, true)
+	s.Require().NoError(err)
+
+	o := review.Outlook
+	s.Require().NotNil(o)
+	s.Equal(models.OutlookModeAhead, o.Mode)
+	s.Nil(o.Hindsight)
+	s.Require().NotNil(o.MonthlyPace)
+	s.True(o.MonthlyPace.Equal(decimal.NewFromInt(1000)), "pace is the typical month kept, got %s", o.MonthlyPace)
+	s.Require().NotNil(o.NetWorthNow)
+	s.Require().NotNil(o.In12Months)
+	s.True(o.In12Months.GreaterThan(*o.NetWorthNow))
+	s.Require().NotNil(o.Milestone)
+	s.True(o.Milestone.Amount.GreaterThan(*o.NetWorthNow), "milestone %s, now %s", o.Milestone.Amount, o.NetWorthNow)
+	s.Equal(models.MoneyTypeSteadySaver, review.MoneyType, "every month kept money, at a 100%% rate")
 }

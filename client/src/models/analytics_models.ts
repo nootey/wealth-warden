@@ -281,6 +281,91 @@ export interface YearInReview {
   necessity?: YearInReviewNecessity | null;
   flow?: YearlySankeyData | null;
   savings_rate?: YearInReviewSavingsRate | null;
+  calendar?: YearInReviewCalendar | null;
+  goals?: YearInReviewGoals | null;
+  investments?: YearInReviewInvestments | null;
+  debt?: YearInReviewDebt | null;
+  money_type?: YearInReviewMoneyType | null;
+  outlook?: YearInReviewOutlook | null;
+}
+
+export interface YearInReviewCalendar {
+  priciest_month?: YearInReviewMonthAmount | null;
+  quietest_month?: YearInReviewMonthAmount | null;
+  busiest_weekday?: { weekday: number; count: number; amount: string } | null;
+  no_spend_days: number;
+  days_counted: number;
+  biggest_purchase?: {
+    amount: string;
+    date: string;
+    description?: string | null;
+    category_name: string;
+  } | null;
+}
+
+export interface YearInReviewGoals {
+  completed: { name: string; target: string; completed_on: string }[];
+  contributed: string;
+  closest?: {
+    name: string;
+    current: string;
+    target: string;
+    progress_pct: number;
+  } | null;
+}
+
+export interface YearInReviewAssetMove {
+  ticker: string;
+  name: string;
+  change_pct: number;
+}
+
+export interface YearInReviewInvestments {
+  put_in: string;
+  start_value: string;
+  end_value: string;
+  net_added: string;
+  growth: string;
+  return_pct?: number | null;
+  dividends: string;
+  fees: string;
+  best?: YearInReviewAssetMove | null;
+  worst?: YearInReviewAssetMove | null;
+}
+
+export interface YearInReviewDebt {
+  repaid: string;
+  start_balance: string;
+  end_balance: string;
+}
+
+export type YearInReviewMoneyType =
+  | "big_climber"
+  | "debt_crusher"
+  | "investor"
+  | "steady_saver"
+  | "balanced"
+  | "tracker";
+
+export interface YearInReviewOutlook {
+  mode: "ahead" | "hindsight";
+  as_of: string;
+  net_worth_now?: string | null;
+  monthly_pace?: string | null;
+  in_12_months?: string | null;
+  milestone?: { amount: string; month: string } | null;
+  goals?:
+    | {
+        name: string;
+        remaining: string;
+        monthly_pace: string;
+        month: string;
+        target_date?: string | null;
+      }[]
+    | null;
+  debt?: { balance: string; monthly_paydown: string; month: string } | null;
+  hindsight?: { projected: string; actual: string; as_of: string } | null;
+  cushion?: { cash: string; months: number } | null;
 }
 
 export type YearInReviewSlide =
@@ -293,4 +378,10 @@ export type YearInReviewSlide =
   | "necessity"
   | "flow"
   | "savings_rate"
+  | "calendar"
+  | "goals"
+  | "investments"
+  | "debt"
+  | "money_type"
+  | "outlook"
   | "wrap_up";

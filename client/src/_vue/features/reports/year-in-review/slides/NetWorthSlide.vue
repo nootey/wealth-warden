@@ -28,8 +28,8 @@ const copy = {
   },
   down: {
     sign: "-",
-    lead: "Your net worth moved down by",
-    tail: ". Balances go up and down, and that is fine.",
+    lead: "Your net worth went down by",
+    tail: ".",
     tone: "text-loss",
     icon: "pi pi-angle-down",
   },
