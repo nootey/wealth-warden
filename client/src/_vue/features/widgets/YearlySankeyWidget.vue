@@ -31,13 +31,18 @@ const isLoadingStats = ref(true);
 const accounts = ref<Account[]>([]);
 const selectedAccountID = ref<number | null>(null);
 const hasDefaultChecking = ref(false);
+const checkingOnly = ref(true);
 
-async function fetchSankeyData(year: number, account: number | null = null) {
+async function fetchSankeyData(
+  year: number,
+  account: number | null = null,
+  onlyChecking = true,
+) {
   isLoadingStats.value = true;
   sankeyData.value = null;
 
   try {
-    const params: any = { year };
+    const params: any = { year, checking_only: onlyChecking };
     if (account) {
       params.account = account;
     }
@@ -85,13 +90,18 @@ onMounted(async () => {
     isLoadingStats.value = false;
     return;
   }
-  await fetchSankeyData(selectedYear.value, selectedAccountID.value);
+  await fetchSankeyData(
+    selectedYear.value,
+    selectedAccountID.value,
+    checkingOnly.value,
+  );
 });
 
 watch(
-  () => [selectedYear.value, selectedAccountID.value] as const,
-  async ([year, account]) => {
-    await fetchSankeyData(year, account);
+  () =>
+    [selectedYear.value, selectedAccountID.value, checkingOnly.value] as const,
+  async ([year, account, onlyChecking]) => {
+    await fetchSankeyData(year, account, onlyChecking);
   },
   { flush: "post" },
 );
@@ -105,7 +115,7 @@ watch(
     >
       <div class="flex flex-col gap-1">
         <span class="text-sm" style="color: var(--text-secondary)">
-          View your yearly cash flow breakdown from checking accounts.
+          View your yearly cash flow breakdown.
         </span>
       </div>
 
@@ -134,7 +144,23 @@ watch(
         </span>
       </div>
 
-      <div class="flex flex-col gap-2">
+      <div
+        class="flex flex-col-reverse items-end gap-1 md:flex-row md:items-center md:gap-2"
+      >
+        <div class="flex items-center gap-1">
+          <ToggleSwitch
+            v-model="checkingOnly"
+            input-id="sankey-checking-only"
+            :disabled="!!selectedAccountID"
+            class="scale-75"
+          />
+          <label
+            for="sankey-checking-only"
+            class="text-xs text-muted whitespace-nowrap"
+          >
+            Checking only
+          </label>
+        </div>
         <Select
           v-model="selectedAccountID"
           size="small"
@@ -142,14 +168,16 @@ watch(
           :options="accounts"
           overlay-class="w-0"
           option-value="id"
-          placeholder="All accounts"
+          :placeholder="checkingOnly ? 'All checking' : 'All accounts'"
           show-clear
         >
           <template #value="slotProps">
             <span v-if="slotProps.value">
               {{ accounts.find((a) => a.id === slotProps.value)?.name }}
             </span>
-            <span v-else>All accounts</span>
+            <span v-else>{{
+              checkingOnly ? "All checking" : "All accounts"
+            }}</span>
           </template>
           <template #option="slotProps">
             <div class="flex flex-col min-w-0">
@@ -184,7 +212,7 @@ watch(
     />
     <YearlySankeyCashFlowChart
       v-else-if="sankeyData"
-      :key="`sankey-${selectedYear}-${selectedAccountID ?? 'all'}`"
+      :key="`sankey-${selectedYear}-${selectedAccountID ?? 'all'}-${checkingOnly}`"
       :data="sankeyData"
     />
   </div>

@@ -569,8 +569,8 @@ func (_c *MockAnalyticsServiceInterface_GenerateCategoryReport_Call) RunAndRetur
 }
 
 // GetAccountBasicStatistics provides a mock function for the type MockAnalyticsServiceInterface
-func (_mock *MockAnalyticsServiceInterface) GetAccountBasicStatistics(ctx context.Context, accID *int64, userID int64, year int) (*models.BasicAccountStats, error) {
-	ret := _mock.Called(ctx, accID, userID, year)
+func (_mock *MockAnalyticsServiceInterface) GetAccountBasicStatistics(ctx context.Context, accID *int64, userID int64, year int, checkingOnly bool) (*models.BasicAccountStats, error) {
+	ret := _mock.Called(ctx, accID, userID, year, checkingOnly)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetAccountBasicStatistics")
@@ -578,18 +578,18 @@ func (_mock *MockAnalyticsServiceInterface) GetAccountBasicStatistics(ctx contex
 
 	var r0 *models.BasicAccountStats
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *int64, int64, int) (*models.BasicAccountStats, error)); ok {
-		return returnFunc(ctx, accID, userID, year)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *int64, int64, int, bool) (*models.BasicAccountStats, error)); ok {
+		return returnFunc(ctx, accID, userID, year, checkingOnly)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *int64, int64, int) *models.BasicAccountStats); ok {
-		r0 = returnFunc(ctx, accID, userID, year)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *int64, int64, int, bool) *models.BasicAccountStats); ok {
+		r0 = returnFunc(ctx, accID, userID, year, checkingOnly)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.BasicAccountStats)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, *int64, int64, int) error); ok {
-		r1 = returnFunc(ctx, accID, userID, year)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *int64, int64, int, bool) error); ok {
+		r1 = returnFunc(ctx, accID, userID, year, checkingOnly)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -606,11 +606,12 @@ type MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call struct {
 //   - accID *int64
 //   - userID int64
 //   - year int
-func (_e *MockAnalyticsServiceInterface_Expecter) GetAccountBasicStatistics(ctx any, accID any, userID any, year any) *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call {
-	return &MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call{Call: _e.mock.On("GetAccountBasicStatistics", ctx, accID, userID, year)}
+//   - checkingOnly bool
+func (_e *MockAnalyticsServiceInterface_Expecter) GetAccountBasicStatistics(ctx any, accID any, userID any, year any, checkingOnly any) *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call {
+	return &MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call{Call: _e.mock.On("GetAccountBasicStatistics", ctx, accID, userID, year, checkingOnly)}
 }
 
-func (_c *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call) Run(run func(ctx context.Context, accID *int64, userID int64, year int)) *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call {
+func (_c *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call) Run(run func(ctx context.Context, accID *int64, userID int64, year int, checkingOnly bool)) *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -628,11 +629,16 @@ func (_c *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call) Run(run 
 		if args[3] != nil {
 			arg3 = args[3].(int)
 		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -643,7 +649,7 @@ func (_c *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call) Return(b
 	return _c
 }
 
-func (_c *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call) RunAndReturn(run func(ctx context.Context, accID *int64, userID int64, year int) (*models.BasicAccountStats, error)) *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call {
+func (_c *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call) RunAndReturn(run func(ctx context.Context, accID *int64, userID int64, year int, checkingOnly bool) (*models.BasicAccountStats, error)) *MockAnalyticsServiceInterface_GetAccountBasicStatistics_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1267,8 +1273,8 @@ func (_c *MockAnalyticsServiceInterface_GetYearlyAverageForCategory_Call) RunAnd
 }
 
 // GetYearlyBreakdownStats provides a mock function for the type MockAnalyticsServiceInterface
-func (_mock *MockAnalyticsServiceInterface) GetYearlyBreakdownStats(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int) (*models.YearlyBreakdownStats, error) {
-	ret := _mock.Called(ctx, accID, userID, year, comparisonYear)
+func (_mock *MockAnalyticsServiceInterface) GetYearlyBreakdownStats(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int, checkingOnly bool) (*models.YearlyBreakdownStats, error) {
+	ret := _mock.Called(ctx, accID, userID, year, comparisonYear, checkingOnly)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetYearlyBreakdownStats")
@@ -1276,18 +1282,18 @@ func (_mock *MockAnalyticsServiceInterface) GetYearlyBreakdownStats(ctx context.
 
 	var r0 *models.YearlyBreakdownStats
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *int64, int64, int, *int) (*models.YearlyBreakdownStats, error)); ok {
-		return returnFunc(ctx, accID, userID, year, comparisonYear)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *int64, int64, int, *int, bool) (*models.YearlyBreakdownStats, error)); ok {
+		return returnFunc(ctx, accID, userID, year, comparisonYear, checkingOnly)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *int64, int64, int, *int) *models.YearlyBreakdownStats); ok {
-		r0 = returnFunc(ctx, accID, userID, year, comparisonYear)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *int64, int64, int, *int, bool) *models.YearlyBreakdownStats); ok {
+		r0 = returnFunc(ctx, accID, userID, year, comparisonYear, checkingOnly)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.YearlyBreakdownStats)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, *int64, int64, int, *int) error); ok {
-		r1 = returnFunc(ctx, accID, userID, year, comparisonYear)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *int64, int64, int, *int, bool) error); ok {
+		r1 = returnFunc(ctx, accID, userID, year, comparisonYear, checkingOnly)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1305,11 +1311,12 @@ type MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call struct {
 //   - userID int64
 //   - year int
 //   - comparisonYear *int
-func (_e *MockAnalyticsServiceInterface_Expecter) GetYearlyBreakdownStats(ctx any, accID any, userID any, year any, comparisonYear any) *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call {
-	return &MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call{Call: _e.mock.On("GetYearlyBreakdownStats", ctx, accID, userID, year, comparisonYear)}
+//   - checkingOnly bool
+func (_e *MockAnalyticsServiceInterface_Expecter) GetYearlyBreakdownStats(ctx any, accID any, userID any, year any, comparisonYear any, checkingOnly any) *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call {
+	return &MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call{Call: _e.mock.On("GetYearlyBreakdownStats", ctx, accID, userID, year, comparisonYear, checkingOnly)}
 }
 
-func (_c *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call) Run(run func(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int)) *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call {
+func (_c *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call) Run(run func(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int, checkingOnly bool)) *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1331,12 +1338,17 @@ func (_c *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call) Run(run fu
 		if args[4] != nil {
 			arg4 = args[4].(*int)
 		}
+		var arg5 bool
+		if args[5] != nil {
+			arg5 = args[5].(bool)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
 			arg4,
+			arg5,
 		)
 	})
 	return _c
@@ -1347,14 +1359,14 @@ func (_c *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call) Return(yea
 	return _c
 }
 
-func (_c *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call) RunAndReturn(run func(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int) (*models.YearlyBreakdownStats, error)) *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call {
+func (_c *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call) RunAndReturn(run func(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int, checkingOnly bool) (*models.YearlyBreakdownStats, error)) *MockAnalyticsServiceInterface_GetYearlyBreakdownStats_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // GetYearlyCashFlowBreakdown provides a mock function for the type MockAnalyticsServiceInterface
-func (_mock *MockAnalyticsServiceInterface) GetYearlyCashFlowBreakdown(ctx context.Context, userID int64, year int, accountID *int64) (*models.YearlyCashflowBreakdown, error) {
-	ret := _mock.Called(ctx, userID, year, accountID)
+func (_mock *MockAnalyticsServiceInterface) GetYearlyCashFlowBreakdown(ctx context.Context, userID int64, year int, accountID *int64, checkingOnly bool) (*models.YearlyCashflowBreakdown, error) {
+	ret := _mock.Called(ctx, userID, year, accountID, checkingOnly)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetYearlyCashFlowBreakdown")
@@ -1362,18 +1374,18 @@ func (_mock *MockAnalyticsServiceInterface) GetYearlyCashFlowBreakdown(ctx conte
 
 	var r0 *models.YearlyCashflowBreakdown
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int, *int64) (*models.YearlyCashflowBreakdown, error)); ok {
-		return returnFunc(ctx, userID, year, accountID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int, *int64, bool) (*models.YearlyCashflowBreakdown, error)); ok {
+		return returnFunc(ctx, userID, year, accountID, checkingOnly)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int, *int64) *models.YearlyCashflowBreakdown); ok {
-		r0 = returnFunc(ctx, userID, year, accountID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int, *int64, bool) *models.YearlyCashflowBreakdown); ok {
+		r0 = returnFunc(ctx, userID, year, accountID, checkingOnly)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.YearlyCashflowBreakdown)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, int, *int64) error); ok {
-		r1 = returnFunc(ctx, userID, year, accountID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, int, *int64, bool) error); ok {
+		r1 = returnFunc(ctx, userID, year, accountID, checkingOnly)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1390,11 +1402,12 @@ type MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call struct {
 //   - userID int64
 //   - year int
 //   - accountID *int64
-func (_e *MockAnalyticsServiceInterface_Expecter) GetYearlyCashFlowBreakdown(ctx any, userID any, year any, accountID any) *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call {
-	return &MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call{Call: _e.mock.On("GetYearlyCashFlowBreakdown", ctx, userID, year, accountID)}
+//   - checkingOnly bool
+func (_e *MockAnalyticsServiceInterface_Expecter) GetYearlyCashFlowBreakdown(ctx any, userID any, year any, accountID any, checkingOnly any) *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call {
+	return &MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call{Call: _e.mock.On("GetYearlyCashFlowBreakdown", ctx, userID, year, accountID, checkingOnly)}
 }
 
-func (_c *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call) Run(run func(ctx context.Context, userID int64, year int, accountID *int64)) *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call {
+func (_c *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call) Run(run func(ctx context.Context, userID int64, year int, accountID *int64, checkingOnly bool)) *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1412,11 +1425,16 @@ func (_c *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call) Run(run
 		if args[3] != nil {
 			arg3 = args[3].(*int64)
 		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -1427,14 +1445,14 @@ func (_c *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call) Return(
 	return _c
 }
 
-func (_c *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call) RunAndReturn(run func(ctx context.Context, userID int64, year int, accountID *int64) (*models.YearlyCashflowBreakdown, error)) *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call {
+func (_c *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call) RunAndReturn(run func(ctx context.Context, userID int64, year int, accountID *int64, checkingOnly bool) (*models.YearlyCashflowBreakdown, error)) *MockAnalyticsServiceInterface_GetYearlyCashFlowBreakdown_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // GetYearlySankeyData provides a mock function for the type MockAnalyticsServiceInterface
-func (_mock *MockAnalyticsServiceInterface) GetYearlySankeyData(ctx context.Context, userID int64, accountID *int64, year int) (*models.YearlySankeyData, error) {
-	ret := _mock.Called(ctx, userID, accountID, year)
+func (_mock *MockAnalyticsServiceInterface) GetYearlySankeyData(ctx context.Context, userID int64, accountID *int64, year int, checkingOnly bool) (*models.YearlySankeyData, error) {
+	ret := _mock.Called(ctx, userID, accountID, year, checkingOnly)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetYearlySankeyData")
@@ -1442,18 +1460,18 @@ func (_mock *MockAnalyticsServiceInterface) GetYearlySankeyData(ctx context.Cont
 
 	var r0 *models.YearlySankeyData
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, *int64, int) (*models.YearlySankeyData, error)); ok {
-		return returnFunc(ctx, userID, accountID, year)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, *int64, int, bool) (*models.YearlySankeyData, error)); ok {
+		return returnFunc(ctx, userID, accountID, year, checkingOnly)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, *int64, int) *models.YearlySankeyData); ok {
-		r0 = returnFunc(ctx, userID, accountID, year)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, *int64, int, bool) *models.YearlySankeyData); ok {
+		r0 = returnFunc(ctx, userID, accountID, year, checkingOnly)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.YearlySankeyData)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, *int64, int) error); ok {
-		r1 = returnFunc(ctx, userID, accountID, year)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, *int64, int, bool) error); ok {
+		r1 = returnFunc(ctx, userID, accountID, year, checkingOnly)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1470,11 +1488,12 @@ type MockAnalyticsServiceInterface_GetYearlySankeyData_Call struct {
 //   - userID int64
 //   - accountID *int64
 //   - year int
-func (_e *MockAnalyticsServiceInterface_Expecter) GetYearlySankeyData(ctx any, userID any, accountID any, year any) *MockAnalyticsServiceInterface_GetYearlySankeyData_Call {
-	return &MockAnalyticsServiceInterface_GetYearlySankeyData_Call{Call: _e.mock.On("GetYearlySankeyData", ctx, userID, accountID, year)}
+//   - checkingOnly bool
+func (_e *MockAnalyticsServiceInterface_Expecter) GetYearlySankeyData(ctx any, userID any, accountID any, year any, checkingOnly any) *MockAnalyticsServiceInterface_GetYearlySankeyData_Call {
+	return &MockAnalyticsServiceInterface_GetYearlySankeyData_Call{Call: _e.mock.On("GetYearlySankeyData", ctx, userID, accountID, year, checkingOnly)}
 }
 
-func (_c *MockAnalyticsServiceInterface_GetYearlySankeyData_Call) Run(run func(ctx context.Context, userID int64, accountID *int64, year int)) *MockAnalyticsServiceInterface_GetYearlySankeyData_Call {
+func (_c *MockAnalyticsServiceInterface_GetYearlySankeyData_Call) Run(run func(ctx context.Context, userID int64, accountID *int64, year int, checkingOnly bool)) *MockAnalyticsServiceInterface_GetYearlySankeyData_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1492,11 +1511,16 @@ func (_c *MockAnalyticsServiceInterface_GetYearlySankeyData_Call) Run(run func(c
 		if args[3] != nil {
 			arg3 = args[3].(int)
 		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -1507,7 +1531,7 @@ func (_c *MockAnalyticsServiceInterface_GetYearlySankeyData_Call) Return(yearlyS
 	return _c
 }
 
-func (_c *MockAnalyticsServiceInterface_GetYearlySankeyData_Call) RunAndReturn(run func(ctx context.Context, userID int64, accountID *int64, year int) (*models.YearlySankeyData, error)) *MockAnalyticsServiceInterface_GetYearlySankeyData_Call {
+func (_c *MockAnalyticsServiceInterface_GetYearlySankeyData_Call) RunAndReturn(run func(ctx context.Context, userID int64, accountID *int64, year int, checkingOnly bool) (*models.YearlySankeyData, error)) *MockAnalyticsServiceInterface_GetYearlySankeyData_Call {
 	_c.Call.Return(run)
 	return _c
 }

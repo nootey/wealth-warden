@@ -139,6 +139,15 @@ func TransfersWithinNetWorth(transfers []models.Transfer) []models.Transfer {
 	})
 }
 
+// Moves out of savings, investment or debt accounts were already allocated once, and card
+// repayments settle purchases that already count as the card's outflows.
+func TransfersFromSpendingAccounts(transfers []models.Transfer) []models.Transfer {
+	return slices.DeleteFunc(transfers, func(tr models.Transfer) bool {
+		isSavings, isInvestment, isDebt := CategorizeTransferDestination(&tr.TransactionOutflow.Account.AccountType)
+		return isSavings || isInvestment || isDebt || tr.TransactionInflow.Account.AccountType.Type == "credit_card"
+	})
+}
+
 // SplitExcludedFlows sums transfers between the scoped accounts and accounts outside net worth,
 // such as money lent out. Money sent there is a negative outflow, and money sent back is an inflow.
 func SplitExcludedFlows(transfers []models.Transfer, accountIDs []int64) (inflow, outflow decimal.Decimal) {

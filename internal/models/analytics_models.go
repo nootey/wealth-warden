@@ -263,8 +263,9 @@ type NetWorthQuery struct {
 }
 
 type YearAccountQuery struct {
-	Year    int    `form:"year" validate:"required,min=1900,max=3000"`
-	Account *int64 `form:"account"`
+	Year         int    `form:"year" validate:"required,min=1900,max=3000"`
+	Account      *int64 `form:"account"`
+	CheckingOnly bool   `form:"checking_only,default=true"`
 }
 
 type CategoryBreakdownQuery struct {
@@ -277,14 +278,16 @@ type CategoryBreakdownQuery struct {
 }
 
 type AccountStatsQuery struct {
-	Year  int    `form:"year" validate:"required,min=1900,max=3000"`
-	AccID *int64 `form:"acc_id"`
+	Year         int    `form:"year" validate:"required,min=1900,max=3000"`
+	AccID        *int64 `form:"acc_id"`
+	CheckingOnly bool   `form:"checking_only,default=true"`
 }
 
 type YearlyBreakdownQuery struct {
 	Year           int    `form:"year" validate:"required,min=1900,max=3000"`
 	AccID          *int64 `form:"acc_id"`
 	ComparisonYear *int   `form:"comparison_year" validate:"omitempty,min=1900,max=3000"`
+	CheckingOnly   bool   `form:"checking_only,default=true"`
 }
 
 type StatsYearsQuery struct {

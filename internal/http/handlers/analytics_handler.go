@@ -83,7 +83,7 @@ func (h *AnalyticsHandler) GetYearlyCashFlowBreakdown(c *gin.Context) {
 		return
 	}
 
-	series, err := h.Service.GetYearlyCashFlowBreakdown(ctx, userID, q.Year, q.Account)
+	series, err := h.Service.GetYearlyCashFlowBreakdown(ctx, userID, q.Year, q.Account, q.CheckingOnly)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -128,7 +128,7 @@ func (h *AnalyticsHandler) GetYearlySankeyData(c *gin.Context) {
 		return
 	}
 
-	sankeyData, err := h.Service.GetYearlySankeyData(ctx, userID, q.Account, q.Year)
+	sankeyData, err := h.Service.GetYearlySankeyData(ctx, userID, q.Account, q.Year, q.CheckingOnly)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -146,7 +146,7 @@ func (h *AnalyticsHandler) GetAccountBasicStatistics(c *gin.Context) {
 		return
 	}
 
-	stats, err := h.Service.GetAccountBasicStatistics(ctx, q.AccID, userID, q.Year)
+	stats, err := h.Service.GetAccountBasicStatistics(ctx, q.AccID, userID, q.Year, q.CheckingOnly)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -245,7 +245,7 @@ func (h *AnalyticsHandler) GetYearlyBreakdownStats(c *gin.Context) {
 		return
 	}
 
-	stats, err := h.Service.GetYearlyBreakdownStats(ctx, q.AccID, userID, q.Year, q.ComparisonYear)
+	stats, err := h.Service.GetYearlyBreakdownStats(ctx, q.AccID, userID, q.Year, q.ComparisonYear, q.CheckingOnly)
 	if err != nil {
 		_ = c.Error(err)
 		return

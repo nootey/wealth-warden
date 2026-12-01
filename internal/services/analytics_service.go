@@ -25,13 +25,13 @@ type AnalyticsServiceInterface interface {
 	FetchAssetChart(ctx context.Context, userID, assetID int64, rangeKey string) (*models.AssetChartResponse, error)
 	GetCategoryUsageForYear(ctx context.Context, userID int64, year int, class string, accID, catID *int64, asPercent bool) (*models.CategoryUsageResponse, error)
 	GetCategoryUsageForYears(ctx context.Context, userID int64, years []int, class string, accID, catID *int64, asPercent bool) (*models.MultiYearCategoryUsageResponse, error)
-	GetYearlyCashFlowBreakdown(ctx context.Context, userID int64, year int, accountID *int64) (*models.YearlyCashflowBreakdown, error)
-	GetYearlySankeyData(ctx context.Context, userID int64, accountID *int64, year int) (*models.YearlySankeyData, error)
-	GetAccountBasicStatistics(ctx context.Context, accID *int64, userID int64, year int) (*models.BasicAccountStats, error)
+	GetYearlyCashFlowBreakdown(ctx context.Context, userID int64, year int, accountID *int64, checkingOnly bool) (*models.YearlyCashflowBreakdown, error)
+	GetYearlySankeyData(ctx context.Context, userID int64, accountID *int64, year int, checkingOnly bool) (*models.YearlySankeyData, error)
+	GetAccountBasicStatistics(ctx context.Context, accID *int64, userID int64, year int, checkingOnly bool) (*models.BasicAccountStats, error)
 	GetAvailableStatsYears(ctx context.Context, accID *int64, userID int64, includeMonths bool) ([]models.AvailableStatsYear, error)
 	GetMonthlyStats(ctx context.Context, userID int64, accountID *int64, year, month int) (*models.MonthlyStats, error)
 	GetTodayStats(ctx context.Context, userID int64, accountID *int64) (*models.TodayStats, error)
-	GetYearlyBreakdownStats(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int) (*models.YearlyBreakdownStats, error)
+	GetYearlyBreakdownStats(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int, checkingOnly bool) (*models.YearlyBreakdownStats, error)
 	GetYearlyAverageForCategory(ctx context.Context, userID int64, accountID int64, categoryID int64, isGroup bool) (float64, error)
 	GenerateCategoryReport(ctx context.Context, userID int64, params models.CategoryReportParams) (*models.Report, error)
 	FindReportByID(ctx context.Context, id, userID int64) (*models.Report, error)
@@ -249,7 +249,7 @@ func (s *AnalyticsService) GetNetWorthSeries(ctx context.Context, userID int64, 
 	return nwRes, nil
 }
 
-func (s *AnalyticsService) GetYearlyCashFlowBreakdown(ctx context.Context, userID int64, year int, accountID *int64) (*models.YearlyCashflowBreakdown, error) {
+func (s *AnalyticsService) GetYearlyCashFlowBreakdown(ctx context.Context, userID int64, year int, accountID *int64, checkingOnly bool) (*models.YearlyCashflowBreakdown, error) {
 	tx, err := s.repo.BeginTx(ctx)
 	if err != nil {
 		return nil, err
@@ -274,17 +274,11 @@ func (s *AnalyticsService) GetYearlyCashFlowBreakdown(ctx context.Context, userI
 		}
 	}
 
-	// Get monthly totals
-	mrows, err := s.repo.FetchMonthlyTotals(ctx, tx, userID, accountID, year)
-	if err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-
 	var shouldSubtractTransfers bool
 	var transferAccountIDs []int64
 
-	if accountID != nil {
+	switch {
+	case accountID != nil:
 		acc, err := s.accRepo.FindAccountByID(ctx, tx, *accountID, userID, false)
 		if err != nil {
 			tx.Rollback()
@@ -298,18 +292,37 @@ func (s *AnalyticsService) GetYearlyCashFlowBreakdown(ctx context.Context, userI
 			shouldSubtractTransfers = true
 			transferAccountIDs = []int64{*accountID}
 		}
-	} else {
+	case checkingOnly:
 		checkingAccounts, err := s.accRepo.FindAccountsBySubtype(ctx, tx, userID, "checking", true)
 		if err != nil {
 			tx.Rollback()
 			return nil, err
 		}
-		if len(checkingAccounts) > 0 {
-			shouldSubtractTransfers = true
-			for _, a := range checkingAccounts {
-				transferAccountIDs = append(transferAccountIDs, a.ID)
-			}
+		for _, a := range checkingAccounts {
+			transferAccountIDs = append(transferAccountIDs, a.ID)
 		}
+		shouldSubtractTransfers = len(transferAccountIDs) > 0
+	default:
+		accounts, err := s.accRepo.FindAccountsForUser(ctx, tx, userID)
+		if err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+		for _, a := range accounts {
+			transferAccountIDs = append(transferAccountIDs, a.ID)
+		}
+		shouldSubtractTransfers = len(transferAccountIDs) > 0
+	}
+
+	var mrows []models.MonthlyTotalsRow
+	if accountID == nil && checkingOnly {
+		mrows, err = s.repo.FetchMonthlyTotalsCheckingOnly(ctx, tx, userID, transferAccountIDs, year)
+	} else {
+		mrows, err = s.repo.FetchMonthlyTotals(ctx, tx, userID, accountID, year)
+	}
+	if err != nil {
+		tx.Rollback()
+		return nil, err
 	}
 
 	// Fetch all transfers for the year at once
@@ -321,6 +334,9 @@ func (s *AnalyticsService) GetYearlyCashFlowBreakdown(ctx context.Context, userI
 			return nil, err
 		}
 		allTransfers = utils.TransfersWithinNetWorth(allTransfers)
+		if accountID == nil && !checkingOnly {
+			allTransfers = utils.TransfersFromSpendingAccounts(allTransfers)
+		}
 
 		yearStart := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
 		excludedTransfers, err = s.txnRepo.GetTransfersOutsideNetWorth(ctx, tx, userID, transferAccountIDs, yearStart, yearStart.AddDate(1, 0, 0))
@@ -538,17 +554,17 @@ func (s *AnalyticsService) GetCategoryUsageForYears(ctx context.Context, userID 
 	}, nil
 }
 
-func (s *AnalyticsService) GetYearlySankeyData(ctx context.Context, userID int64, accountID *int64, year int) (*models.YearlySankeyData, error) {
+func (s *AnalyticsService) GetYearlySankeyData(ctx context.Context, userID int64, accountID *int64, year int, checkingOnly bool) (*models.YearlySankeyData, error) {
 	tx, err := s.repo.BeginTx(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 
-	var checkingAccounts []models.Account
 	var accountIDs []int64
 
-	if accountID != nil {
+	switch {
+	case accountID != nil:
 		// Validate account belongs to user
 		acc, err := s.accRepo.FindAccountByID(ctx, tx, *accountID, userID, false)
 		if err != nil {
@@ -559,23 +575,35 @@ func (s *AnalyticsService) GetYearlySankeyData(ctx context.Context, userID int64
 		}
 
 		accountIDs = []int64{*accountID}
-	} else {
-		checkingAccounts, err = s.accRepo.FindAccountsBySubtype(ctx, tx, userID, "checking", true)
+	case checkingOnly:
+		checkingAccounts, err := s.accRepo.FindAccountsBySubtype(ctx, tx, userID, "checking", true)
 		if err != nil {
 			return nil, err
 		}
-		if len(checkingAccounts) == 0 {
-			tx.Commit()
-			return nil, nil
+		for _, a := range checkingAccounts {
+			accountIDs = append(accountIDs, a.ID)
 		}
-
-		accountIDs = make([]int64, len(checkingAccounts))
-		for i, a := range checkingAccounts {
-			accountIDs[i] = a.ID
+	default:
+		accounts, err := s.accRepo.FindAccountsForUser(ctx, tx, userID)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range accounts {
+			accountIDs = append(accountIDs, a.ID)
 		}
 	}
 
-	yearlyTotals, err := s.repo.FetchYearlyTotals(ctx, tx, userID, accountID, year)
+	if len(accountIDs) == 0 {
+		tx.Commit()
+		return nil, nil
+	}
+
+	var yearlyTotals models.YearlyTotalsRow
+	if accountID == nil && checkingOnly {
+		yearlyTotals, err = s.repo.FetchYearlyTotalsCheckingOnly(ctx, tx, userID, accountIDs, year)
+	} else {
+		yearlyTotals, err = s.repo.FetchYearlyTotals(ctx, tx, userID, accountID, year)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -591,6 +619,9 @@ func (s *AnalyticsService) GetYearlySankeyData(ctx context.Context, userID int64
 		return nil, err
 	}
 	transfers = utils.TransfersWithinNetWorth(transfers)
+	if accountID == nil && !checkingOnly {
+		transfers = utils.TransfersFromSpendingAccounts(transfers)
+	}
 
 	yearStart := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
 	excludedTransfers, err := s.txnRepo.GetTransfersOutsideNetWorth(ctx, tx, userID, accountIDs, yearStart, yearStart.AddDate(1, 0, 0))
@@ -615,7 +646,12 @@ func (s *AnalyticsService) GetYearlySankeyData(ctx context.Context, userID int64
 	totalIncome = totalIncome.Add(excludedIn)
 
 	// Get expense categories
-	categoryRows, err := s.repo.FetchYearlyCategoryTotals(ctx, tx, userID, accountID, year, 12)
+	var categoryRows []models.YearlyCategoryRow
+	if accountID == nil && checkingOnly {
+		categoryRows, err = s.repo.FetchYearlyCategoryTotalsCheckingOnly(ctx, tx, userID, accountIDs, year, 12)
+	} else {
+		categoryRows, err = s.repo.FetchYearlyCategoryTotals(ctx, tx, userID, accountID, year, 12)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -677,7 +713,7 @@ func (s *AnalyticsService) GetYearlySankeyData(ctx context.Context, userID int64
 	}, nil
 }
 
-func (s *AnalyticsService) GetAccountBasicStatistics(ctx context.Context, accID *int64, userID int64, year int) (*models.BasicAccountStats, error) {
+func (s *AnalyticsService) GetAccountBasicStatistics(ctx context.Context, accID *int64, userID int64, year int, checkingOnly bool) (*models.BasicAccountStats, error) {
 	tx, err := s.repo.BeginTx(ctx)
 	if err != nil {
 		return nil, err
@@ -702,27 +738,11 @@ func (s *AnalyticsService) GetAccountBasicStatistics(ctx context.Context, accID 
 		}
 	}
 
-	tot, err := s.repo.FetchYearlyTotals(ctx, tx, userID, accID, year)
-	if err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-
-	inflow, _ := decimal.NewFromString(tot.InflowText)
-	outflow, _ := decimal.NewFromString(tot.OutflowText)
-
-	mrows, err := s.repo.FetchMonthlyTotals(ctx, tx, userID, accID, year)
-	if err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-
-	net := decimal.Zero
-
 	var shouldSubtractTransfers bool
 	var transferAccountIDs []int64
 
-	if accID != nil {
+	switch {
+	case accID != nil:
 		acc, errAcc := s.accRepo.FindAccountByID(ctx, tx, *accID, userID, false)
 		if errAcc != nil {
 			tx.Rollback()
@@ -736,20 +756,50 @@ func (s *AnalyticsService) GetAccountBasicStatistics(ctx context.Context, accID 
 			shouldSubtractTransfers = true
 			transferAccountIDs = []int64{*accID}
 		}
-	} else {
+	case checkingOnly:
 		checkingAccounts, err := s.accRepo.FindAccountsBySubtype(ctx, tx, userID, "checking", true)
 		if err != nil {
 			tx.Rollback()
 			return nil, err
 		}
-		if len(checkingAccounts) > 0 {
-			shouldSubtractTransfers = true
-			transferAccountIDs = make([]int64, len(checkingAccounts))
-			for i, a := range checkingAccounts {
-				transferAccountIDs[i] = a.ID
-			}
+		for _, a := range checkingAccounts {
+			transferAccountIDs = append(transferAccountIDs, a.ID)
+		}
+		shouldSubtractTransfers = len(transferAccountIDs) > 0
+	default:
+		accounts, err := s.accRepo.FindAccountsForUser(ctx, tx, userID)
+		if err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+		for _, a := range accounts {
+			transferAccountIDs = append(transferAccountIDs, a.ID)
+		}
+		shouldSubtractTransfers = len(transferAccountIDs) > 0
+	}
+
+	var tot models.YearlyTotalsRow
+	var mrows []models.MonthlyTotalsRow
+	if accID == nil && checkingOnly {
+		tot, err = s.repo.FetchYearlyTotalsCheckingOnly(ctx, tx, userID, transferAccountIDs, year)
+		if err == nil {
+			mrows, err = s.repo.FetchMonthlyTotalsCheckingOnly(ctx, tx, userID, transferAccountIDs, year)
+		}
+	} else {
+		tot, err = s.repo.FetchYearlyTotals(ctx, tx, userID, accID, year)
+		if err == nil {
+			mrows, err = s.repo.FetchMonthlyTotals(ctx, tx, userID, accID, year)
 		}
 	}
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+
+	inflow, _ := decimal.NewFromString(tot.InflowText)
+	outflow, _ := decimal.NewFromString(tot.OutflowText)
+
+	net := decimal.Zero
 
 	// Fetch all transfers for the year at once
 	var allTransfers, excludedTransfers []models.Transfer
@@ -760,6 +810,9 @@ func (s *AnalyticsService) GetAccountBasicStatistics(ctx context.Context, accID 
 			return nil, err
 		}
 		allTransfers = utils.TransfersWithinNetWorth(allTransfers)
+		if accID == nil && !checkingOnly {
+			allTransfers = utils.TransfersFromSpendingAccounts(allTransfers)
+		}
 
 		yearStart := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
 		excludedTransfers, err = s.txnRepo.GetTransfersOutsideNetWorth(ctx, tx, userID, transferAccountIDs, yearStart, yearStart.AddDate(1, 0, 0))
@@ -819,7 +872,12 @@ func (s *AnalyticsService) GetAccountBasicStatistics(ctx context.Context, accID 
 		avgNet = net.Div(decimal.NewFromInt(int64(activeMonths)))
 	}
 
-	rows, err := s.repo.FetchYearlyCategoryTotals(ctx, tx, userID, accID, year, 12)
+	var rows []models.YearlyCategoryRow
+	if accID == nil && checkingOnly {
+		rows, err = s.repo.FetchYearlyCategoryTotalsCheckingOnly(ctx, tx, userID, transferAccountIDs, year, 12)
+	} else {
+		rows, err = s.repo.FetchYearlyCategoryTotals(ctx, tx, userID, accID, year, 12)
+	}
 	if err != nil {
 		tx.Rollback()
 		return nil, err
@@ -1164,8 +1222,8 @@ func (s *AnalyticsService) GetYearlyAverageForCategory(ctx context.Context, user
 	return s.txnRepo.GetYearlyAverageForCategory(ctx, nil, userID, accountID, categoryID, currentYear)
 }
 
-func (s *AnalyticsService) GetYearlyBreakdownStats(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int) (*models.YearlyBreakdownStats, error) {
-	currentStats, err := s.getYearStatsWithAllocations(ctx, accID, userID, year)
+func (s *AnalyticsService) GetYearlyBreakdownStats(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int, checkingOnly bool) (*models.YearlyBreakdownStats, error) {
+	currentStats, err := s.getYearStatsWithAllocations(ctx, accID, userID, year, checkingOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -1177,7 +1235,7 @@ func (s *AnalyticsService) GetYearlyBreakdownStats(ctx context.Context, accID *i
 
 	var comparisonStats *models.YearStatsWithAllocations
 	if compareYear > 0 {
-		stats, err := s.getYearStatsWithAllocations(ctx, accID, userID, compareYear)
+		stats, err := s.getYearStatsWithAllocations(ctx, accID, userID, compareYear, checkingOnly)
 		if err == nil {
 			comparisonStats = stats
 		}
@@ -1187,13 +1245,33 @@ func (s *AnalyticsService) GetYearlyBreakdownStats(ctx context.Context, accID *i
 	if comparisonStats != nil {
 		throughMonth := min(utils.CalendarMonths(year), utils.CalendarMonths(compareYear))
 
-		currentRows, err := s.repo.FetchYearlyCategoryTotals(ctx, nil, userID, accID, year, throughMonth)
-		if err != nil {
-			return nil, err
-		}
-		comparisonRows, err := s.repo.FetchYearlyCategoryTotals(ctx, nil, userID, accID, compareYear, throughMonth)
-		if err != nil {
-			return nil, err
+		var currentRows, comparisonRows []models.YearlyCategoryRow
+		if accID == nil && checkingOnly {
+			checkingAccounts, err := s.accRepo.FindAccountsBySubtype(ctx, nil, userID, "checking", true)
+			if err != nil {
+				return nil, err
+			}
+			checkingIDs := make([]int64, len(checkingAccounts))
+			for i, a := range checkingAccounts {
+				checkingIDs[i] = a.ID
+			}
+			currentRows, err = s.repo.FetchYearlyCategoryTotalsCheckingOnly(ctx, nil, userID, checkingIDs, year, throughMonth)
+			if err != nil {
+				return nil, err
+			}
+			comparisonRows, err = s.repo.FetchYearlyCategoryTotalsCheckingOnly(ctx, nil, userID, checkingIDs, compareYear, throughMonth)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			currentRows, err = s.repo.FetchYearlyCategoryTotals(ctx, nil, userID, accID, year, throughMonth)
+			if err != nil {
+				return nil, err
+			}
+			comparisonRows, err = s.repo.FetchYearlyCategoryTotals(ctx, nil, userID, accID, compareYear, throughMonth)
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		categoryChanges = &models.CategoryChanges{
@@ -1210,7 +1288,7 @@ func (s *AnalyticsService) GetYearlyBreakdownStats(ctx context.Context, accID *i
 	}, nil
 }
 
-func (s *AnalyticsService) getYearStatsWithAllocations(ctx context.Context, accID *int64, userID int64, year int) (*models.YearStatsWithAllocations, error) {
+func (s *AnalyticsService) getYearStatsWithAllocations(ctx context.Context, accID *int64, userID int64, year int, checkingOnly bool) (*models.YearStatsWithAllocations, error) {
 	tx, err := s.repo.BeginTx(ctx)
 	if err != nil {
 		return nil, err
@@ -1235,31 +1313,11 @@ func (s *AnalyticsService) getYearStatsWithAllocations(ctx context.Context, accI
 		}
 	}
 
-	tot, err := s.repo.FetchYearlyTotals(ctx, tx, userID, accID, year)
-	if err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-
-	inflow, _ := decimal.NewFromString(tot.InflowText)
-	outflow, _ := decimal.NewFromString(tot.OutflowText)
-
-	mrows, err := s.repo.FetchMonthlyTotals(ctx, tx, userID, accID, year)
-	if err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-
-	net := decimal.Zero
-
-	savingsAllocated := decimal.Zero
-	investmentAllocated := decimal.Zero
-	debtAllocated := decimal.Zero
-
 	var shouldSubtractTransfers bool
 	var transferAccountIDs []int64
 
-	if accID != nil {
+	switch {
+	case accID != nil:
 		acc, errAcc := s.accRepo.FindAccountByID(ctx, tx, *accID, userID, false)
 		if errAcc != nil {
 			tx.Rollback()
@@ -1273,20 +1331,54 @@ func (s *AnalyticsService) getYearStatsWithAllocations(ctx context.Context, accI
 			shouldSubtractTransfers = true
 			transferAccountIDs = []int64{*accID}
 		}
-	} else {
+	case checkingOnly:
 		checkingAccounts, err := s.accRepo.FindAccountsBySubtype(ctx, tx, userID, "checking", true)
 		if err != nil {
 			tx.Rollback()
 			return nil, err
 		}
-		if len(checkingAccounts) > 0 {
-			shouldSubtractTransfers = true
-			transferAccountIDs = make([]int64, len(checkingAccounts))
-			for i, a := range checkingAccounts {
-				transferAccountIDs[i] = a.ID
-			}
+		for _, a := range checkingAccounts {
+			transferAccountIDs = append(transferAccountIDs, a.ID)
+		}
+		shouldSubtractTransfers = len(transferAccountIDs) > 0
+	default:
+		accounts, err := s.accRepo.FindAccountsForUser(ctx, tx, userID)
+		if err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+		for _, a := range accounts {
+			transferAccountIDs = append(transferAccountIDs, a.ID)
+		}
+		shouldSubtractTransfers = len(transferAccountIDs) > 0
+	}
+
+	var tot models.YearlyTotalsRow
+	var mrows []models.MonthlyTotalsRow
+	if accID == nil && checkingOnly {
+		tot, err = s.repo.FetchYearlyTotalsCheckingOnly(ctx, tx, userID, transferAccountIDs, year)
+		if err == nil {
+			mrows, err = s.repo.FetchMonthlyTotalsCheckingOnly(ctx, tx, userID, transferAccountIDs, year)
+		}
+	} else {
+		tot, err = s.repo.FetchYearlyTotals(ctx, tx, userID, accID, year)
+		if err == nil {
+			mrows, err = s.repo.FetchMonthlyTotals(ctx, tx, userID, accID, year)
 		}
 	}
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+
+	inflow, _ := decimal.NewFromString(tot.InflowText)
+	outflow, _ := decimal.NewFromString(tot.OutflowText)
+
+	net := decimal.Zero
+
+	savingsAllocated := decimal.Zero
+	investmentAllocated := decimal.Zero
+	debtAllocated := decimal.Zero
 
 	var allTransfers, excludedTransfers []models.Transfer
 	if shouldSubtractTransfers {
@@ -1296,6 +1388,9 @@ func (s *AnalyticsService) getYearStatsWithAllocations(ctx context.Context, accI
 			return nil, err
 		}
 		allTransfers = utils.TransfersWithinNetWorth(allTransfers)
+		if accID == nil && !checkingOnly {
+			allTransfers = utils.TransfersFromSpendingAccounts(allTransfers)
+		}
 
 		yearStart := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
 		excludedTransfers, err = s.txnRepo.GetTransfersOutsideNetWorth(ctx, tx, userID, transferAccountIDs, yearStart, yearStart.AddDate(1, 0, 0))
@@ -1372,7 +1467,12 @@ func (s *AnalyticsService) getYearStatsWithAllocations(ctx context.Context, accI
 		avgOut = outflow.Div(decimal.NewFromInt(divisor))
 	}
 
-	categoryRows, err := s.repo.FetchYearlyCategoryTotals(ctx, tx, userID, accID, year, 12)
+	var categoryRows []models.YearlyCategoryRow
+	if accID == nil && checkingOnly {
+		categoryRows, err = s.repo.FetchYearlyCategoryTotalsCheckingOnly(ctx, tx, userID, transferAccountIDs, year, 12)
+	} else {
+		categoryRows, err = s.repo.FetchYearlyCategoryTotals(ctx, tx, userID, accID, year, 12)
+	}
 	if err != nil {
 		tx.Rollback()
 		return nil, err
