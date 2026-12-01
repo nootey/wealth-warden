@@ -6,6 +6,7 @@ import type {
   BasicAccountStats,
   DailyStats,
   MonthlyStats,
+  YearInReview,
   YearlyBreakdownStats,
 } from "../../models/analytics_models.ts";
 
@@ -99,6 +100,13 @@ export const useAnalyticsStore = defineStore("analytics", {
         `${this.apiPrefix}/breakdown/yearly`,
         { params },
       );
+    },
+    async getYearInReview(year: number, checkingOnly = true) {
+      const res = await apiClient.get<YearInReview>(
+        `${this.apiPrefix}/year-in-review`,
+        { params: { year, checking_only: checkingOnly } },
+      );
+      return res.data;
     },
     async getNetWorth(params?: {
       range?: string;

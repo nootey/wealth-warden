@@ -10,9 +10,15 @@ import type { YearlySankeyData } from "../../../models/analytics_models.ts";
 
 ChartJS.register(SankeyController, Flow);
 
-const props = defineProps<{
-  data: YearlySankeyData;
-}>();
+const props = withDefaults(
+  defineProps<{
+    data: YearlySankeyData;
+    height?: number;
+    showTotal?: boolean;
+    animate?: boolean;
+  }>(),
+  { height: 600, showTotal: true, animate: true },
+);
 
 const { colors } = useChartColors();
 
@@ -91,6 +97,7 @@ const chartData = computed(() => {
 const chartOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  animation: props.animate ? undefined : false,
   plugins: {
     legend: { display: false },
     tooltip: {
@@ -146,6 +153,7 @@ onUnmounted(() => {
 <template>
   <div v-if="hasAnyData" class="flex flex-col gap-4 p-2">
     <div
+      v-if="showTotal"
       class="flex flex-row items-center justify-between p-4 rounded-lg"
       style="
         background: var(--surface-card);
@@ -169,7 +177,7 @@ onUnmounted(() => {
       type="sankey"
       :data="chartData"
       :options="chartOptions"
-      style="width: 100%; height: 600px"
+      :style="{ width: '100%', height: `${height}px` }"
     />
   </div>
   <EmptyState

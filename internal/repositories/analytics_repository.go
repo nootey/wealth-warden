@@ -27,6 +27,9 @@ type AnalyticsRepositoryInterface interface {
 	FetchMonthlyTotals(ctx context.Context, tx *gorm.DB, userID int64, accountID *int64, year int) ([]models.MonthlyTotalsRow, error)
 	FetchMonthlyTotalsCheckingOnly(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, year int) ([]models.MonthlyTotalsRow, error)
 	FetchMonthlyCategoryTotalsCheckingOnly(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, year, month int) ([]models.YearlyCategoryRow, error)
+	FetchLedgerActivityBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) (models.YearInReviewActivityRow, error)
+	FetchMonthlyTotalsBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.MonthlyTotalsRow, error)
+	FetchCategoryTotalsBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.YearlyCategoryRow, error)
 	GetAvailableStatsYears(ctx context.Context, tx *gorm.DB, accID *int64, userID int64, includeMonths bool) ([]models.AvailableStatsYear, error)
 	CountReports(ctx context.Context, tx *gorm.DB, userID int64) (int64, error)
 	FindReports(ctx context.Context, tx *gorm.DB, userID int64, ks utils.Keyset) ([]models.Report, error)
@@ -601,6 +604,121 @@ func (r *AnalyticsRepository) FetchMonthlyTotalsCheckingOnly(ctx context.Context
 
 	err := db.Raw(query, userID, year, year, accountIDs).Scan(&rows).Error
 	return rows, err
+}
+
+func (r *AnalyticsRepository) FetchLedgerActivityBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) (models.YearInReviewActivityRow, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var row models.YearInReviewActivityRow
+
+	if len(accountIDs) == 0 {
+		return row, nil
+	}
+
+	query := `
+	  SELECT
+	    COUNT(*)                                     AS txn_count,
+	    COUNT(DISTINCT account_id)                   AS account_count,
+	    COUNT(DISTINCT date_trunc('month', txn_date)) AS active_months,
+	    MIN(txn_date)                                AS first_txn_date
+	  FROM transactions
+	  WHERE user_id = ?
+	    AND account_id IN ?
+	    AND transaction_type = 'ledger'
+	    AND txn_date >= ? AND txn_date < ?
+	    AND deleted_at IS NULL
+	`
+
+	err := db.Raw(query, userID, accountIDs, from, to).Scan(&row).Error
+	return row, err
+}
+
+func (r *AnalyticsRepository) FetchMonthlyTotalsBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.MonthlyTotalsRow, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var rows []models.MonthlyTotalsRow
+
+	if len(accountIDs) == 0 {
+		return rows, nil
+	}
+
+	query := `
+	  SELECT
+	    EXTRACT(MONTH FROM txn_date)::int AS month,
+	    COALESCE(SUM(CASE WHEN direction='income'  THEN amount ELSE 0 END),0)::text  AS inflow_text,
+	    COALESCE(SUM(CASE WHEN direction='expense' THEN -amount ELSE 0 END),0)::text AS outflow_text,
+	    COALESCE(SUM(
+	      CASE
+	        WHEN direction='income'  THEN amount
+	        WHEN direction='expense' THEN -amount
+	        ELSE 0
+	      END
+	    ),0)::text AS net_text
+	  FROM transactions
+	  WHERE user_id = ?
+	    AND account_id IN ?
+	    AND transaction_type = 'ledger'
+	    AND txn_date >= ? AND txn_date < ?
+	    AND deleted_at IS NULL
+	  GROUP BY month
+	  ORDER BY month;
+	`
+
+	err := db.Raw(query, userID, accountIDs, from, to).Scan(&rows).Error
+	return rows, err
+}
+
+func (r *AnalyticsRepository) FetchCategoryTotalsBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.YearlyCategoryRow, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var rows []models.YearlyCategoryRow
+
+	if len(accountIDs) == 0 {
+		return rows, nil
+	}
+
+	query := `
+	  SELECT
+	    t.category_id,
+	    c.display_name,
+	    c.necessity,
+	    COALESCE(SUM(CASE WHEN t.direction='income'  THEN t.amount ELSE 0 END),0)::text  AS inflow_text,
+	    COALESCE(SUM(CASE WHEN t.direction='expense' THEN -t.amount ELSE 0 END),0)::text AS outflow_text,
+	    COALESCE(SUM(
+	      CASE
+	        WHEN t.direction='income'  THEN t.amount
+	        WHEN t.direction='expense' THEN -t.amount
+	        ELSE 0
+	      END
+	    ),0)::text AS net_text
+	  FROM transactions t
+	  LEFT JOIN categories c ON c.id = t.category_id
+	  WHERE t.user_id = ?
+	    AND t.account_id IN ?
+	    AND t.transaction_type = 'ledger'
+	    AND t.txn_date >= ? AND t.txn_date < ?
+	    AND t.deleted_at IS NULL
+	  GROUP BY t.category_id, c.display_name, c.necessity
+	  ORDER BY t.category_id NULLS LAST
+	`
+
+	if err := db.Raw(query, userID, accountIDs, from, to).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	return rows, nil
 }
 
 func (r *AnalyticsRepository) GetAvailableStatsYears(ctx context.Context, tx *gorm.DB, accID *int64, userID int64, includeMonths bool) ([]models.AvailableStatsYear, error) {

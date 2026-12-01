@@ -32,6 +32,7 @@ type AnalyticsServiceInterface interface {
 	GetMonthlyStats(ctx context.Context, userID int64, accountID *int64, year, month int) (*models.MonthlyStats, error)
 	GetTodayStats(ctx context.Context, userID int64, accountID *int64) (*models.TodayStats, error)
 	GetYearlyBreakdownStats(ctx context.Context, accID *int64, userID int64, year int, comparisonYear *int, checkingOnly bool) (*models.YearlyBreakdownStats, error)
+	GetYearInReview(ctx context.Context, userID int64, year int, checkingOnly bool) (*models.YearInReview, error)
 	GetYearlyAverageForCategory(ctx context.Context, userID int64, accountID int64, categoryID int64, isGroup bool) (float64, error)
 	GenerateCategoryReport(ctx context.Context, userID int64, params models.CategoryReportParams) (*models.Report, error)
 	FindReportByID(ctx context.Context, id, userID int64) (*models.Report, error)
@@ -1499,6 +1500,105 @@ func (s *AnalyticsService) getYearStatsWithAllocations(ctx context.Context, accI
 		DebtPct:             debtPct,
 		Necessity:           utils.SplitByNecessity(categoryRows),
 	}, nil
+}
+
+func (s *AnalyticsService) GetYearInReview(ctx context.Context, userID int64, year int, checkingOnly bool) (*models.YearInReview, error) {
+	now := time.Now().UTC()
+	if year > now.Year() {
+		return nil, apperr.New(apperr.Invalid, "year in review is not available for future years")
+	}
+
+	start, end, partial := utils.YearInReviewBounds(year, now)
+	prevStart, prevEnd := utils.SamePeriodLastYear(start, end)
+
+	settings, err := s.settingsRepo.FetchUserSettings(ctx, nil, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	var accountIDs []int64
+	if checkingOnly {
+		checkingAccounts, err := s.accRepo.FindAccountsBySubtype(ctx, nil, userID, "checking", true)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range checkingAccounts {
+			accountIDs = append(accountIDs, a.ID)
+		}
+	} else {
+		accounts, err := s.accRepo.FindAccountsForUser(ctx, nil, userID)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range accounts {
+			accountIDs = append(accountIDs, a.ID)
+		}
+	}
+
+	current, err := s.getYearInReviewPeriod(ctx, userID, accountIDs, checkingOnly, start, end)
+	if err != nil {
+		return nil, err
+	}
+	previous, err := s.getYearInReviewPeriod(ctx, userID, accountIDs, checkingOnly, prevStart, prevEnd)
+	if err != nil {
+		return nil, err
+	}
+
+	// Net worth is a balance, not a checking flow, so it always covers every account.
+	points, err := s.repo.FetchNetWorthSeries(ctx, nil, userID, settings.DefaultCurrency, start.AddDate(0, 0, -1), end, "day", nil)
+	if err != nil {
+		return nil, err
+	}
+
+	review := &models.YearInReview{
+		Year:         year,
+		CheckingOnly: checkingOnly,
+		PeriodStart:  start,
+		PeriodEnd:    end,
+		IsPartial:    partial,
+		GeneratedAt:  now,
+		Currency:     settings.DefaultCurrency,
+		NetWorth:     utils.YearInReviewNetWorth(points),
+	}
+	utils.FillYearInReview(review, current, previous)
+
+	return review, nil
+}
+
+func (s *AnalyticsService) getYearInReviewPeriod(ctx context.Context, userID int64, accountIDs []int64, checkingOnly bool, start, end time.Time) (*models.YearInReviewPeriod, error) {
+	p := &models.YearInReviewPeriod{Start: start, End: end, AccountIDs: accountIDs}
+	if len(accountIDs) == 0 {
+		return p, nil
+	}
+
+	to := end.AddDate(0, 0, 1)
+	var err error
+
+	if p.Activity, err = s.repo.FetchLedgerActivityBetween(ctx, nil, userID, accountIDs, start, to); err != nil {
+		return nil, err
+	}
+	if p.Months, err = s.repo.FetchMonthlyTotalsBetween(ctx, nil, userID, accountIDs, start, to); err != nil {
+		return nil, err
+	}
+	if p.Categories, err = s.repo.FetchCategoryTotalsBetween(ctx, nil, userID, accountIDs, start, to); err != nil {
+		return nil, err
+	}
+
+	transfers, err := s.txnRepo.GetTransfersFromAccountsBetween(ctx, nil, userID, accountIDs, start, to)
+	if err != nil {
+		return nil, err
+	}
+	transfers = utils.TransfersWithinNetWorth(transfers)
+	if !checkingOnly {
+		transfers = utils.TransfersFromSpendingAccounts(transfers)
+	}
+	p.Transfers = transfers
+
+	if p.Excluded, err = s.txnRepo.GetTransfersOutsideNetWorth(ctx, nil, userID, accountIDs, start, to); err != nil {
+		return nil, err
+	}
+
+	return p, nil
 }
 
 func (s *AnalyticsService) ListReportsPaginated(ctx context.Context, userID int64, p utils.PaginationParams) ([]models.Report, *utils.Paginator, error) {

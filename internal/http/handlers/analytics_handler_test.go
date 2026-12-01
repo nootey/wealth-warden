@@ -43,6 +43,7 @@ func (suite *AnalyticsHandlerTestSuite) SetupTest() {
 	suite.router.GET("/networth", suite.handler.NetWorthChart)
 	suite.router.GET("/cashflow", suite.handler.GetYearlyCashFlowBreakdown)
 	suite.router.GET("/categories", suite.handler.GetMonthlyCategoryBreakdown)
+	suite.router.GET("/year-in-review", suite.handler.GetYearInReview)
 }
 
 func (suite *AnalyticsHandlerTestSuite) TearDownTest() {
@@ -153,6 +154,36 @@ func (suite *AnalyticsHandlerTestSuite) TestGetMonthlyCategoryBreakdown_CSVYears
 func (suite *AnalyticsHandlerTestSuite) TestGetMonthlyCategoryBreakdown_YearOrYearsRequired() {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodGet, "/categories", nil)
+	suite.router.ServeHTTP(w, req)
+
+	suite.Equal(http.StatusUnprocessableEntity, w.Code)
+}
+
+func (suite *AnalyticsHandlerTestSuite) TestGetYearInReview_CheckingOnlyByDefault() {
+	suite.mockService.On("GetYearInReview", mock.Anything, int64(123), 2025, true).
+		Return(nil, nil)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/year-in-review?year=2025", nil)
+	suite.router.ServeHTTP(w, req)
+
+	suite.Equal(http.StatusOK, w.Code)
+}
+
+func (suite *AnalyticsHandlerTestSuite) TestGetYearInReview_CheckingOnlyCanBeTurnedOff() {
+	suite.mockService.On("GetYearInReview", mock.Anything, int64(123), 2025, false).
+		Return(nil, nil)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/year-in-review?year=2025&checking_only=false", nil)
+	suite.router.ServeHTTP(w, req)
+
+	suite.Equal(http.StatusOK, w.Code)
+}
+
+func (suite *AnalyticsHandlerTestSuite) TestGetYearInReview_YearIsRequired() {
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/year-in-review", nil)
 	suite.router.ServeHTTP(w, req)
 
 	suite.Equal(http.StatusUnprocessableEntity, w.Code)

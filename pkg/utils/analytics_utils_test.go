@@ -2,6 +2,7 @@ package utils_test
 
 import (
 	"testing"
+	"time"
 	"wealth-warden/internal/models"
 	"wealth-warden/pkg/utils"
 
@@ -211,5 +212,71 @@ func TestSplitByNecessity_NoOutflows(t *testing.T) {
 	}
 	if got.NeedsPct != 0 || got.WantsPct != 0 || got.OtherPct != 0 {
 		t.Errorf("got %+v, want all zero percentages", got)
+	}
+}
+
+func TestYearInReviewBounds(t *testing.T) {
+	now := time.Date(2026, 12, 1, 14, 5, 0, 0, time.UTC)
+
+	start, end, partial := utils.YearInReviewBounds(2026, now)
+	if !start.Equal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) || !end.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) || !partial {
+		t.Errorf("current year = %s..%s partial=%v, want Jan 1..Dec 1 partial", start, end, partial)
+	}
+
+	_, end, partial = utils.YearInReviewBounds(2025, now)
+	if !end.Equal(time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)) || partial {
+		t.Errorf("past year ends %s partial=%v, want Dec 31 and not partial", end, partial)
+	}
+}
+
+func TestSamePeriodLastYear_LeapDayMapsToFeb28(t *testing.T) {
+	start, end := utils.SamePeriodLastYear(
+		time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2028, 2, 29, 0, 0, 0, 0, time.UTC),
+	)
+	if !start.Equal(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("start = %s, want 2027-01-01", start)
+	}
+	if !end.Equal(time.Date(2027, 2, 28, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("end = %s, want 2027-02-28", end)
+	}
+}
+
+func TestLongestKeptRun(t *testing.T) {
+	kept := []int{100, -20, 50, 60, 70, 0, 10}
+	months := make([]models.YearInReviewMonth, len(kept))
+	for i, k := range kept {
+		months[i] = models.YearInReviewMonth{Month: i + 1, Kept: d(k)}
+	}
+
+	run := utils.LongestKeptRun(months)
+	if run == nil || *run != (models.YearInReviewRun{Months: 3, StartMonth: 3, EndMonth: 5}) {
+		t.Errorf("LongestKeptRun = %+v, want 3 months from 3 to 5", run)
+	}
+
+	if run := utils.LongestKeptRun([]models.YearInReviewMonth{{Month: 1, Kept: d(-5)}}); run != nil {
+		t.Errorf("LongestKeptRun(no kept months) = %+v, want nil", run)
+	}
+}
+
+func TestTopExpenseCategories_SortsCapsAndShares(t *testing.T) {
+	name := func(s string) *string { return &s }
+	rows := []models.YearlyCategoryRow{
+		{CategoryID: 1, DisplayName: name("Rent"), OutflowText: "-600"},
+		{CategoryID: 2, DisplayName: name("Salary"), OutflowText: "0", InflowText: "3000"},
+		{CategoryID: 3, DisplayName: name("Food"), OutflowText: "-300"},
+		{CategoryID: 4, DisplayName: name("Fun"), OutflowText: "-100"},
+	}
+
+	got := utils.TopExpenseCategories(rows, d(1000), 2)
+
+	if len(got) != 2 {
+		t.Fatalf("len = %d, want 2", len(got))
+	}
+	if got[0].CategoryName != "Rent" || !got[0].Amount.Equal(d(600)) || !got[0].Percentage.Equal(d(60)) {
+		t.Errorf("first = %+v, want Rent 600 at 60%%", got[0])
+	}
+	if got[1].CategoryName != "Food" {
+		t.Errorf("second = %s, want Food", got[1].CategoryName)
 	}
 }

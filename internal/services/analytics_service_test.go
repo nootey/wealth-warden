@@ -581,3 +581,183 @@ func (s *AnalyticsServiceTestSuite) TestGetYearlySankeyData_AllAccountsWorksWith
 	s.Require().NotNil(all)
 	s.True(all.TotalIncome.Equal(decimal.NewFromInt(50)), "income %s", all.TotalIncome)
 }
+
+func (s *AnalyticsServiceTestSuite) openAccount(userID int64, name string, typeID int64) int64 {
+	zero := decimal.Zero
+	id, err := s.TC.App.AccountService.InsertAccount(s.Ctx, userID, &models.AccountReq{
+		Name:          name,
+		AccountTypeID: typeID,
+		Balance:       &zero,
+		OpenedAt:      time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+	})
+	s.Require().NoError(err)
+	return id
+}
+
+func (s *AnalyticsServiceTestSuite) ledger(userID, accID int64, direction models.TransactionDirection, amount int64, date time.Time) {
+	_, err := s.TC.App.TransactionService.InsertTransaction(s.Ctx, userID, &models.TransactionReq{
+		AccountID: accID,
+		Direction: direction,
+		Amount:    decimal.NewFromInt(amount),
+		TxnDate:   date,
+	})
+	s.Require().NoError(err)
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_FirstYearHasNoComparison() {
+	userID := int64(1)
+	accID := s.checkingWithIncome(userID, 3000, time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
+	s.ledger(userID, accID, models.TxnDirectionExpense, 1000, time.Date(2024, 5, 10, 0, 0, 0, 0, time.UTC))
+
+	review, err := s.TC.App.AnalyticsService.GetYearInReview(s.Ctx, userID, 2024, true)
+
+	s.Require().NoError(err)
+	s.False(review.IsPartial)
+	s.True(review.CheckingOnly)
+	s.Equal(time.Date(2024, 12, 31, 0, 0, 0, 0, time.UTC), review.PeriodEnd)
+	s.Nil(review.ComparisonStart)
+	s.Require().NotNil(review.MoneyIn)
+	s.Nil(review.MoneyIn.Comparison)
+	s.Require().NotNil(review.MoneyOut)
+	s.Nil(review.MoneyOut.Comparison)
+	s.Empty(review.Movers)
+	s.Require().NotNil(review.SavingsRate)
+	s.Nil(review.SavingsRate.PreviousRate)
+	s.InDelta(66.666, review.SavingsRate.Rate, 0.01)
+	s.True(review.MoneyOut.AvgPerMonth.Mul(decimal.NewFromInt(12)).Round(2).Equal(decimal.NewFromInt(1000)),
+		"a full year averages over 12 months, got %s", review.MoneyOut.AvgPerMonth)
+	s.Equal(int64(2), review.Intro.TransactionCount)
+	s.Equal(2, review.Intro.ActiveMonths)
+	s.Len(review.Months, 12)
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_CurrentYearComparesSamePeriod() {
+	userID := int64(1)
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	lastYear := today.Year() - 1
+	accID := s.checkingWithIncome(userID, 1200, today)
+	s.ledger(userID, accID, models.TxnDirectionIncome, 1000, time.Date(lastYear, 1, 1, 0, 0, 0, 0, time.UTC))
+	s.ledger(userID, accID, models.TxnDirectionIncome, 5000, time.Date(lastYear, 12, 31, 0, 0, 0, 0, time.UTC))
+
+	review, err := s.TC.App.AnalyticsService.GetYearInReview(s.Ctx, userID, today.Year(), true)
+
+	s.Require().NoError(err)
+	s.True(review.IsPartial)
+	s.Equal(today, review.PeriodEnd)
+	s.Len(review.Months, int(today.Month()))
+	s.Require().NotNil(review.ComparisonEnd)
+
+	wantPrevious := decimal.NewFromInt(1000)
+	if today.Month() == time.December && today.Day() == 31 {
+		wantPrevious = decimal.NewFromInt(6000)
+	}
+	s.Require().NotNil(review.MoneyIn)
+	s.Require().NotNil(review.MoneyIn.Comparison)
+	s.True(review.MoneyIn.Total.Equal(decimal.NewFromInt(1200)), "total %s", review.MoneyIn.Total)
+	s.True(review.MoneyIn.Comparison.Previous.Equal(wantPrevious), "previous %s", review.MoneyIn.Comparison.Previous)
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_SkipsEmptySlides() {
+	userID := int64(1)
+	s.checkingWithIncome(userID, 1000,
+		time.Date(2024, 3, 10, 0, 0, 0, 0, time.UTC),
+		time.Date(2024, 4, 10, 0, 0, 0, 0, time.UTC),
+	)
+
+	review, err := s.TC.App.AnalyticsService.GetYearInReview(s.Ctx, userID, 2024, true)
+
+	s.Require().NoError(err)
+	s.NotNil(review.MoneyIn)
+	s.Nil(review.MoneyOut)
+	s.Empty(review.TopCategories)
+	s.Nil(review.Necessity)
+	s.Require().NotNil(review.SavingsRate)
+	s.InDelta(100.0, review.SavingsRate.Rate, 0.001)
+	s.Require().NotNil(review.SavingsRate.LongestRun)
+	s.Equal(models.YearInReviewRun{Months: 2, StartMonth: 3, EndMonth: 4}, *review.SavingsRate.LongestRun)
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_CheckingOnlyVsAllAccounts() {
+	svc := s.TC.App.AnalyticsService
+	txnSvc := s.TC.App.TransactionService
+	userID := int64(1)
+	date := time.Date(2024, 5, 10, 0, 0, 0, 0, time.UTC)
+
+	checkingID := s.openAccount(userID, "Review Checking", checkingTypeID)
+	savingsID := s.openAccount(userID, "Review Savings", savingsTypeID)
+	cardID := s.openAccount(userID, "Review Card", creditCardTypeID)
+
+	s.ledger(userID, checkingID, models.TxnDirectionIncome, 1000, date)
+	s.ledger(userID, checkingID, models.TxnDirectionExpense, 200, date)
+	s.ledger(userID, savingsID, models.TxnDirectionIncome, 50, date)
+	s.ledger(userID, cardID, models.TxnDirectionExpense, 100, date)
+	for to, amount := range map[int64]int64{savingsID: 300, cardID: 100} {
+		_, err := txnSvc.InsertTransfer(s.Ctx, userID, &models.TransferReq{
+			SourceID:      checkingID,
+			DestinationID: to,
+			Amount:        decimal.NewFromInt(amount),
+			CreatedAt:     date,
+		})
+		s.Require().NoError(err)
+	}
+
+	cases := map[string]struct {
+		checkingOnly                  bool
+		txns                          int64
+		accounts                      int
+		moneyIn, moneyOut, debt, kept int64
+	}{
+		"checking only": {checkingOnly: true, txns: 2, accounts: 1, moneyIn: 1000, moneyOut: 200, debt: 100, kept: 800},
+		"all accounts":  {checkingOnly: false, txns: 4, accounts: 3, moneyIn: 1050, moneyOut: 300, debt: 0, kept: 750},
+	}
+
+	for name, tc := range cases {
+		s.Run(name, func() {
+			eq := func(want int64, got decimal.Decimal, label string) {
+				s.True(decimal.NewFromInt(want).Equal(got), "%s: want %d, got %s", label, want, got)
+			}
+
+			review, err := svc.GetYearInReview(s.Ctx, userID, 2024, tc.checkingOnly)
+			s.Require().NoError(err)
+			s.Equal(tc.checkingOnly, review.CheckingOnly)
+			s.Equal(tc.txns, review.Intro.TransactionCount)
+			s.Equal(tc.accounts, review.Intro.AccountsUsed)
+			s.Require().NotNil(review.MoneyIn)
+			s.Require().NotNil(review.MoneyOut)
+			s.Require().NotNil(review.Flow)
+			s.Require().NotNil(review.SavingsRate)
+			eq(tc.moneyIn, review.MoneyIn.Total, "money in")
+			eq(tc.moneyOut, review.MoneyOut.Total, "money out")
+			eq(tc.kept, review.SavingsRate.Kept, "kept")
+			eq(tc.moneyIn, review.Flow.TotalIncome, "flow income")
+			eq(-tc.moneyOut, review.Flow.Expenses, "flow expenses")
+			eq(300, review.Flow.Savings, "flow savings")
+			eq(tc.debt, review.Flow.DebtRepayments, "flow debt")
+		})
+	}
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_NoCheckingAccountsKeepsNetWorth() {
+	userID := int64(1)
+	savingsID := s.openAccount(userID, "Review Only Savings", savingsTypeID)
+	s.ledger(userID, savingsID, models.TxnDirectionIncome, 50, time.Date(2024, 5, 10, 0, 0, 0, 0, time.UTC))
+
+	review, err := s.TC.App.AnalyticsService.GetYearInReview(s.Ctx, userID, 2024, true)
+
+	s.Require().NoError(err)
+	s.Zero(review.Intro.TransactionCount)
+	s.Nil(review.MoneyIn)
+	s.Nil(review.MoneyOut)
+	s.Nil(review.Flow)
+	s.Nil(review.SavingsRate)
+	s.Require().NotNil(review.NetWorth, "net worth covers every account, even with the checking filter on")
+	s.True(review.NetWorth.End.Value.Equal(decimal.NewFromInt(50)), "end %s", review.NetWorth.End.Value)
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_RejectsFutureYear() {
+	_, err := s.TC.App.AnalyticsService.GetYearInReview(s.Ctx, 1, time.Now().UTC().Year()+1, true)
+
+	var appErr *apperr.Error
+	s.Require().ErrorAs(err, &appErr)
+	s.Equal(apperr.Invalid, appErr.Kind)
+}

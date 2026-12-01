@@ -87,6 +87,7 @@ type TransactionRepositoryInterface interface {
 	GetTemplatesReadyToRun(ctx context.Context, tx *gorm.DB) ([]*models.TransactionTemplate, error)
 	GetYearlyTransfersFromChecking(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, year int) ([]models.Transfer, error)
 	GetTransfersOutsideNetWorth(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.Transfer, error)
+	GetTransfersFromAccountsBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.Transfer, error)
 	GetActiveTemplates(ctx context.Context, tx *gorm.DB, userID int64) ([]models.TransactionTemplate, error)
 	GetTemplatesRunBetween(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) ([]models.TransactionTemplate, error)
 	GetTemplateRunTotals(ctx context.Context, tx *gorm.DB, userID int64, from, to time.Time) ([]models.TemplateFlowTotal, error)
@@ -322,10 +323,38 @@ func (r *TransactionRepository) GetYearlyTransfersFromChecking(ctx context.Conte
 	return transfers, err
 }
 
-func (r *TransactionRepository) GetTransfersOutsideNetWorth(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.Transfer, error) {
+func (r *TransactionRepository) GetTransfersFromAccountsBetween(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.Transfer, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+
 	var transfers []models.Transfer
 
-	q := r.baseTransferQuery(ctx, tx, userID, false, nil).
+	q := r.baseTransferQuery(ctx, db, userID, false, nil).
+		Preload("TransactionOutflow.Account.AccountType").
+		Preload("TransactionInflow.Account.AccountType")
+
+	q = q.Joins("JOIN transactions AS tx_out ON tx_out.id = transfers.transaction_outflow_id")
+
+	err := q.
+		Where("tx_out.account_id IN ?", accountIDs).
+		Where("tx_out.txn_date >= ? AND tx_out.txn_date < ?", from, to).
+		Where("transfers.deleted_at IS NULL").
+		Find(&transfers).Error
+
+	return transfers, err
+}
+
+func (r *TransactionRepository) GetTransfersOutsideNetWorth(ctx context.Context, tx *gorm.DB, userID int64, accountIDs []int64, from, to time.Time) ([]models.Transfer, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+
+	var transfers []models.Transfer
+
+	q := r.baseTransferQuery(ctx, db, userID, false, nil).
 		Preload("TransactionOutflow.Account").
 		Preload("TransactionInflow.Account")
 

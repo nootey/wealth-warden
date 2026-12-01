@@ -197,3 +197,100 @@ export interface YearlySankeyData {
   expenses: string;
   expense_categories: CategoryFlow[];
 }
+
+export interface YearInReviewComparison {
+  previous: string;
+  change: string;
+  change_pct?: number | null;
+}
+
+export interface YearInReviewMonthAmount {
+  month: number;
+  amount: string;
+}
+
+export interface YearInReviewMonth {
+  month: number;
+  money_in: string;
+  money_out: string;
+  kept: string;
+}
+
+export interface YearInReviewNetWorth {
+  start: ChartPoint;
+  end: ChartPoint;
+  peak: ChartPoint;
+  abs: string;
+  pct?: number | null;
+  points: ChartPoint[];
+}
+
+export interface YearInReviewMoneyIn {
+  total: string;
+  comparison?: YearInReviewComparison | null;
+  best_month?: YearInReviewMonthAmount | null;
+}
+
+export interface YearInReviewMoneyOut {
+  total: string;
+  comparison?: YearInReviewComparison | null;
+  avg_per_month: string;
+  avg_per_day: string;
+}
+
+export interface YearInReviewNecessity {
+  current: NecessitySplit;
+  previous?: NecessitySplit | null;
+}
+
+export interface YearInReviewRun {
+  months: number;
+  start_month: number;
+  end_month: number;
+}
+
+export interface YearInReviewSavingsRate {
+  kept: string;
+  rate: number;
+  previous_rate?: number | null;
+  best_month?: YearInReviewMonthAmount | null;
+  longest_run?: YearInReviewRun | null;
+}
+
+export interface YearInReview {
+  year: number;
+  checking_only: boolean;
+  period_start: string;
+  period_end: string;
+  comparison_start?: string | null;
+  comparison_end?: string | null;
+  is_partial: boolean;
+  generated_at: string;
+  currency: string;
+  intro: {
+    transaction_count: number;
+    accounts_used: number;
+    active_months: number;
+  };
+  months: YearInReviewMonth[];
+  net_worth?: YearInReviewNetWorth | null;
+  money_in?: YearInReviewMoneyIn | null;
+  money_out?: YearInReviewMoneyOut | null;
+  top_categories?: CategoryFlow[] | null;
+  movers?: CategoryChange[] | null;
+  necessity?: YearInReviewNecessity | null;
+  flow?: YearlySankeyData | null;
+  savings_rate?: YearInReviewSavingsRate | null;
+}
+
+export type YearInReviewSlide =
+  | "intro"
+  | "net_worth"
+  | "money_in"
+  | "money_out"
+  | "top_categories"
+  | "movers"
+  | "necessity"
+  | "flow"
+  | "savings_rate"
+  | "wrap_up";

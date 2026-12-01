@@ -7,7 +7,10 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-const CategoryChangesLimit = 5
+const (
+	CategoryChangesLimit         = 5
+	YearInReviewTopCategoryLimit = 5
+)
 
 type ChartPoint struct {
 	Date  time.Time       `json:"date"`
@@ -254,6 +257,113 @@ type YearStatsWithAllocations struct {
 	Necessity NecessitySplit `json:"necessity"`
 }
 
+type YearInReview struct {
+	Year            int        `json:"year"`
+	CheckingOnly    bool       `json:"checking_only"`
+	PeriodStart     time.Time  `json:"period_start"`
+	PeriodEnd       time.Time  `json:"period_end"`
+	ComparisonStart *time.Time `json:"comparison_start,omitempty"`
+	ComparisonEnd   *time.Time `json:"comparison_end,omitempty"`
+	IsPartial       bool       `json:"is_partial"`
+	GeneratedAt     time.Time  `json:"generated_at"`
+	Currency        string     `json:"currency"`
+
+	Intro         YearInReviewIntro        `json:"intro"`
+	Months        []YearInReviewMonth      `json:"months"`
+	NetWorth      *YearInReviewNetWorth    `json:"net_worth,omitempty"`
+	MoneyIn       *YearInReviewMoneyIn     `json:"money_in,omitempty"`
+	MoneyOut      *YearInReviewMoneyOut    `json:"money_out,omitempty"`
+	TopCategories []CategoryFlow           `json:"top_categories,omitempty"`
+	Movers        []CategoryChange         `json:"movers,omitempty"`
+	Necessity     *YearInReviewNecessity   `json:"necessity,omitempty"`
+	Flow          *YearlySankeyData        `json:"flow,omitempty"`
+	SavingsRate   *YearInReviewSavingsRate `json:"savings_rate,omitempty"`
+}
+
+type YearInReviewIntro struct {
+	TransactionCount int64 `json:"transaction_count"`
+	AccountsUsed     int   `json:"accounts_used"`
+	ActiveMonths     int   `json:"active_months"`
+}
+
+type YearInReviewMonth struct {
+	Month    int             `json:"month"`
+	MoneyIn  decimal.Decimal `json:"money_in"`
+	MoneyOut decimal.Decimal `json:"money_out"`
+	Kept     decimal.Decimal `json:"kept"`
+}
+
+type YearInReviewComparison struct {
+	Previous  decimal.Decimal `json:"previous"`
+	Change    decimal.Decimal `json:"change"`
+	ChangePct *float64        `json:"change_pct,omitempty"`
+}
+
+type YearInReviewMonthAmount struct {
+	Month  int             `json:"month"`
+	Amount decimal.Decimal `json:"amount"`
+}
+
+type YearInReviewNetWorth struct {
+	Start  ChartPoint      `json:"start"`
+	End    ChartPoint      `json:"end"`
+	Peak   ChartPoint      `json:"peak"`
+	Abs    decimal.Decimal `json:"abs"`
+	Pct    *float64        `json:"pct,omitempty"`
+	Points []ChartPoint    `json:"points"`
+}
+
+type YearInReviewMoneyIn struct {
+	Total      decimal.Decimal          `json:"total"`
+	Comparison *YearInReviewComparison  `json:"comparison,omitempty"`
+	BestMonth  *YearInReviewMonthAmount `json:"best_month,omitempty"`
+}
+
+type YearInReviewMoneyOut struct {
+	Total       decimal.Decimal         `json:"total"`
+	Comparison  *YearInReviewComparison `json:"comparison,omitempty"`
+	AvgPerMonth decimal.Decimal         `json:"avg_per_month"`
+	AvgPerDay   decimal.Decimal         `json:"avg_per_day"`
+}
+
+type YearInReviewNecessity struct {
+	Current  NecessitySplit  `json:"current"`
+	Previous *NecessitySplit `json:"previous,omitempty"`
+}
+
+type YearInReviewSavingsRate struct {
+	Kept         decimal.Decimal          `json:"kept"`
+	Rate         float64                  `json:"rate"`
+	PreviousRate *float64                 `json:"previous_rate,omitempty"`
+	BestMonth    *YearInReviewMonthAmount `json:"best_month,omitempty"`
+	LongestRun   *YearInReviewRun         `json:"longest_run,omitempty"`
+}
+
+type YearInReviewRun struct {
+	Months     int `json:"months"`
+	StartMonth int `json:"start_month"`
+	EndMonth   int `json:"end_month"`
+}
+
+type YearInReviewActivityRow struct {
+	TxnCount     int64
+	AccountCount int
+	ActiveMonths int
+	FirstTxnDate *time.Time
+}
+
+// End is the last day included.
+type YearInReviewPeriod struct {
+	Start      time.Time
+	End        time.Time
+	AccountIDs []int64
+	Activity   YearInReviewActivityRow
+	Months     []MonthlyTotalsRow
+	Categories []YearlyCategoryRow
+	Transfers  []Transfer
+	Excluded   []Transfer
+}
+
 type NetWorthQuery struct {
 	Currency string `form:"currency"`
 	Range    string `form:"range"`
@@ -288,6 +398,11 @@ type YearlyBreakdownQuery struct {
 	AccID          *int64 `form:"acc_id"`
 	ComparisonYear *int   `form:"comparison_year" validate:"omitempty,min=1900,max=3000"`
 	CheckingOnly   bool   `form:"checking_only,default=true"`
+}
+
+type YearInReviewQuery struct {
+	Year         int  `form:"year" validate:"required,min=1900,max=3000"`
+	CheckingOnly bool `form:"checking_only,default=true"`
 }
 
 type StatsYearsQuery struct {

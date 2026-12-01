@@ -32,6 +32,7 @@ func (h *AnalyticsHandler) Routes(ap *gin.RouterGroup) {
 	ap.GET("/sankey", authz.RequireAllMW("view_basic_statistics"), h.GetYearlySankeyData)
 	ap.GET("/account", authz.RequireAllMW("view_basic_statistics"), h.GetAccountBasicStatistics)
 	ap.GET("/breakdown/yearly", authz.RequireAllMW("view_basic_statistics"), h.GetYearlyBreakdownStats)
+	ap.GET("/year-in-review", authz.RequireAllMW("view_basic_statistics"), h.GetYearInReview)
 	ap.GET("/years", authz.RequireAllMW("view_basic_statistics"), h.GetAvailableStatsYears)
 	ap.GET("/month", authz.RequireAllMW("view_basic_statistics"), h.GetMonthlyStats)
 	ap.GET("/today", authz.RequireAllMW("view_basic_statistics"), h.GetTodayStats)
@@ -252,6 +253,24 @@ func (h *AnalyticsHandler) GetYearlyBreakdownStats(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, stats)
+}
+
+func (h *AnalyticsHandler) GetYearInReview(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	var q models.YearInReviewQuery
+	if !h.bindQuery(c, &q) {
+		return
+	}
+
+	review, err := h.Service.GetYearInReview(ctx, userID, q.Year, q.CheckingOnly)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, review)
 }
 
 func (h *AnalyticsHandler) ListReports(c *gin.Context) {
