@@ -245,6 +245,39 @@ func TestTransfersWithinNetWorth_DropsExcludedDestinations(t *testing.T) {
 	assert.Equal(t, int64(3), kept[1].ID)
 }
 
+func TestTransfersFromSpendingAccounts(t *testing.T) {
+	checking := models.AccountType{Type: "cash", Subtype: "checking", Classification: "asset"}
+	savings := models.AccountType{Type: "cash", Subtype: "savings", Classification: "asset"}
+	brokerage := models.AccountType{Type: "investment", Subtype: "brokerage", Classification: "asset"}
+	card := models.AccountType{Type: "credit_card", Subtype: "credit", Classification: "liability"}
+	mortgage := models.AccountType{Type: "loan", Subtype: "mortgage", Classification: "liability"}
+	vehicle := models.AccountType{Type: "vehicle", Subtype: "car", Classification: "asset"}
+
+	transfer := func(id int64, from, to models.AccountType) models.Transfer {
+		return models.Transfer{
+			ID:                 id,
+			TransactionOutflow: models.Transaction{Account: models.Account{AccountType: from}},
+			TransactionInflow:  models.Transaction{Account: models.Account{AccountType: to}},
+		}
+	}
+
+	kept := utils.TransfersFromSpendingAccounts([]models.Transfer{
+		transfer(1, checking, savings),
+		transfer(2, savings, brokerage),
+		transfer(3, checking, card),
+		transfer(4, checking, mortgage),
+		transfer(5, brokerage, checking),
+		transfer(6, vehicle, brokerage),
+		transfer(7, card, savings),
+	})
+
+	ids := make([]int64, len(kept))
+	for i, tr := range kept {
+		ids[i] = tr.ID
+	}
+	assert.Equal(t, []int64{1, 4, 6}, ids)
+}
+
 func TestSplitExcludedFlows(t *testing.T) {
 	const checkingID, otherCheckingID, loanID, savingsID = int64(1), int64(2), int64(3), int64(4)
 	leg := func(accountID int64, includeInNetWorth bool) models.Transaction {

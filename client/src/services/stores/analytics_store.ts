@@ -32,6 +32,7 @@ export const useAnalyticsStore = defineStore("analytics", {
     async getBasicStatisticsForAccount(
       accID: number | null | undefined,
       year: number,
+      checkingOnly = true,
     ) {
       const res = await apiClient.get<BasicAccountStats>(
         `${this.apiPrefix}/account`,
@@ -39,6 +40,7 @@ export const useAnalyticsStore = defineStore("analytics", {
           params: {
             year,
             acc_id: accID ?? undefined,
+            checking_only: checkingOnly,
           },
         },
       );
@@ -87,8 +89,9 @@ export const useAnalyticsStore = defineStore("analytics", {
       accID: number | null,
       year: number,
       comparisonYear: number | null = null,
+      checkingOnly = true,
     ) {
-      const params: any = { year };
+      const params: any = { year, checking_only: checkingOnly };
       if (accID) params.acc_id = accID;
       if (comparisonYear) params.comparison_year = comparisonYear;
 
@@ -131,6 +134,7 @@ export const useAnalyticsStore = defineStore("analytics", {
     async getYearlyCashFlowOverviewForYear(params?: {
       year: number;
       account?: number | string | null;
+      checking_only?: boolean;
     }) {
       const q: Record<string, unknown> = {};
       if (params) {
@@ -172,6 +176,7 @@ export const useAnalyticsStore = defineStore("analytics", {
     async getYearlySankeyData(params: {
       year: number;
       account?: number | null;
+      checking_only?: boolean;
     }) {
       const response = await apiClient.get(`${this.apiPrefix}/sankey`, {
         params,

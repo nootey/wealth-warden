@@ -26,6 +26,7 @@ const years = ref<number[]>([]);
 const selectedYear = ref<number>(new Date().getFullYear());
 const accounts = ref<Account[]>([]);
 const selectedAccountID = ref<number | null>(props.accID ?? null);
+const checkingOnly = ref(true);
 
 const isLoadingYears = ref(false);
 const isLoadingStats = ref(false);
@@ -62,6 +63,14 @@ watch(selectedYear, async (newVal, oldVal) => {
   }
 });
 
+watch(checkingOnly, async () => {
+  try {
+    await loadStats();
+  } catch (e) {
+    toastStore.errorResponseToast(e);
+  }
+});
+
 watch(selectedAccountID, async (newVal, oldVal) => {
   if (newVal !== oldVal) {
     try {
@@ -79,6 +88,7 @@ async function loadStats() {
     accBasicStats.value = await analyticsStore.getBasicStatisticsForAccount(
       selectedAccountID.value ?? null,
       selectedYear.value,
+      checkingOnly.value,
     );
   } finally {
     isLoadingStats.value = false;
@@ -253,7 +263,23 @@ const pieOptions = computed(() => ({
         </div>
       </div>
 
-      <div class="flex flex-col gap-2">
+      <div
+        class="flex flex-col-reverse items-end gap-1 md:flex-row md:items-center md:gap-2"
+      >
+        <div class="flex items-center gap-1">
+          <ToggleSwitch
+            v-model="checkingOnly"
+            input-id="basic-stats-checking-only"
+            :disabled="!!selectedAccountID"
+            class="scale-75"
+          />
+          <label
+            for="basic-stats-checking-only"
+            class="text-xs text-muted whitespace-nowrap"
+          >
+            Checking only
+          </label>
+        </div>
         <Select
           v-model="selectedAccountID"
           size="small"
@@ -261,14 +287,16 @@ const pieOptions = computed(() => ({
           :options="accounts"
           overlay-class="w-0"
           option-value="id"
-          placeholder="All accounts"
+          :placeholder="checkingOnly ? 'All checking' : 'All accounts'"
           show-clear
         >
           <template #value="slotProps">
             <span v-if="slotProps.value">
               {{ accounts.find((a) => a.id === slotProps.value)?.name }}
             </span>
-            <span v-else>All accounts</span>
+            <span v-else>{{
+              checkingOnly ? "All checking" : "All accounts"
+            }}</span>
           </template>
           <template #option="slotProps">
             <div class="flex flex-col min-w-0">

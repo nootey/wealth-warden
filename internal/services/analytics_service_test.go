@@ -217,7 +217,7 @@ func (s *AnalyticsServiceTestSuite) TestGetYearlyCashFlowBreakdown_RejectsClosed
 	userID := int64(1)
 	accID := s.closedAccount(userID)
 
-	_, err := svc.GetYearlyCashFlowBreakdown(s.Ctx, userID, time.Now().Year(), &accID)
+	_, err := svc.GetYearlyCashFlowBreakdown(s.Ctx, userID, time.Now().Year(), &accID, true)
 
 	s.Require().Error(err)
 	s.Contains(err.Error(), "closed")
@@ -228,7 +228,7 @@ func (s *AnalyticsServiceTestSuite) TestGetYearlySankeyData_RejectsClosedAccount
 	userID := int64(1)
 	accID := s.closedAccount(userID)
 
-	_, err := svc.GetYearlySankeyData(s.Ctx, userID, &accID, time.Now().Year())
+	_, err := svc.GetYearlySankeyData(s.Ctx, userID, &accID, time.Now().Year(), true)
 
 	s.Require().Error(err)
 	s.Contains(err.Error(), "closed")
@@ -239,7 +239,7 @@ func (s *AnalyticsServiceTestSuite) TestGetAccountBasicStatistics_RejectsClosedA
 	userID := int64(1)
 	accID := s.closedAccount(userID)
 
-	_, err := svc.GetAccountBasicStatistics(s.Ctx, &accID, userID, time.Now().Year())
+	_, err := svc.GetAccountBasicStatistics(s.Ctx, &accID, userID, time.Now().Year(), true)
 
 	s.Require().Error(err)
 	s.Contains(err.Error(), "closed")
@@ -275,7 +275,7 @@ func (s *AnalyticsServiceTestSuite) TestGetYearlyBreakdownStats_RejectsClosedAcc
 	userID := int64(1)
 	accID := s.closedAccount(userID)
 
-	_, err := svc.GetYearlyBreakdownStats(s.Ctx, &accID, userID, time.Now().Year(), nil)
+	_, err := svc.GetYearlyBreakdownStats(s.Ctx, &accID, userID, time.Now().Year(), nil, true)
 
 	s.Require().Error(err)
 	s.Contains(err.Error(), "closed")
@@ -335,7 +335,7 @@ func (s *AnalyticsServiceTestSuite) TestExcludedAccount_LeavesNetWorthAndCountsA
 	s.True(before.Sub(decimal.NewFromInt(3000)).Equal(after),
 		"net worth should drop by the 3000 still owed: %s before, %s after", before, after)
 
-	res, err := s.TC.App.AnalyticsService.GetYearlyCashFlowBreakdown(s.Ctx, userID, today.Year(), &checkingID)
+	res, err := s.TC.App.AnalyticsService.GetYearlyCashFlowBreakdown(s.Ctx, userID, today.Year(), &checkingID, true)
 	s.Require().NoError(err)
 	month := res.Months[int(today.Month())-1].Categories
 	s.True(month.Outflows.Equal(decimal.NewFromInt(-5000)), "outflows %s", month.Outflows)
@@ -352,7 +352,7 @@ func (s *AnalyticsServiceTestSuite) TestGetAccountBasicStatistics_AveragesNetOve
 		time.Date(2024, 4, 10, 0, 0, 0, 0, time.UTC),
 	)
 
-	stats, err := svc.GetAccountBasicStatistics(s.Ctx, &accID, userID, 2024)
+	stats, err := svc.GetAccountBasicStatistics(s.Ctx, &accID, userID, 2024, true)
 
 	s.Require().NoError(err)
 	s.True(stats.AvgMonthlyNet.Equal(decimal.NewFromInt(1000)), "got %s", stats.AvgMonthlyNet)
@@ -365,7 +365,7 @@ func (s *AnalyticsServiceTestSuite) TestGetYearlyBreakdownStats_AveragesNetOverE
 	today := time.Now().UTC().Truncate(24 * time.Hour)
 	accID := s.checkingWithIncome(userID, 1200, today)
 
-	res, err := svc.GetYearlyBreakdownStats(s.Ctx, &accID, userID, today.Year(), nil)
+	res, err := svc.GetYearlyBreakdownStats(s.Ctx, &accID, userID, today.Year(), nil, true)
 
 	s.Require().NoError(err)
 	cur := res.CurrentYear
@@ -392,7 +392,7 @@ func (s *AnalyticsServiceTestSuite) TestGetYearlyBreakdownStats_CategoryChangesC
 		s.Require().NoError(err)
 	}
 
-	res, err := svc.GetYearlyBreakdownStats(s.Ctx, &accID, userID, today.Year(), nil)
+	res, err := svc.GetYearlyBreakdownStats(s.Ctx, &accID, userID, today.Year(), nil, true)
 
 	s.Require().NoError(err)
 	s.Require().NotNil(res.CategoryChanges)
@@ -441,7 +441,7 @@ func (s *AnalyticsServiceTestSuite) TestNecessitySplit_InBasicMonthlyAndBreakdow
 		s.InDelta(25.0, split.WantsPct, 0.001)
 	}
 
-	basic, err := svc.GetAccountBasicStatistics(s.Ctx, &accID, userID, 2024)
+	basic, err := svc.GetAccountBasicStatistics(s.Ctx, &accID, userID, 2024, true)
 	s.Require().NoError(err)
 	assertSplit(basic.Necessity)
 
@@ -449,7 +449,135 @@ func (s *AnalyticsServiceTestSuite) TestNecessitySplit_InBasicMonthlyAndBreakdow
 	s.Require().NoError(err)
 	assertSplit(monthly.Necessity)
 
-	breakdown, err := svc.GetYearlyBreakdownStats(s.Ctx, &accID, userID, 2024, nil)
+	breakdown, err := svc.GetYearlyBreakdownStats(s.Ctx, &accID, userID, 2024, nil, true)
 	s.Require().NoError(err)
 	assertSplit(breakdown.CurrentYear.Necessity)
+}
+
+func (s *AnalyticsServiceTestSuite) TestAllocations_CheckingOnlyVsAllAccounts() {
+	svc := s.TC.App.AnalyticsService
+	txnSvc := s.TC.App.TransactionService
+	userID := int64(1)
+	date := time.Date(2024, 5, 10, 0, 0, 0, 0, time.UTC)
+
+	account := func(name string, typeID int64) int64 {
+		zero := decimal.Zero
+		id, err := s.TC.App.AccountService.InsertAccount(s.Ctx, userID, &models.AccountReq{
+			Name:          name,
+			AccountTypeID: typeID,
+			Balance:       &zero,
+			OpenedAt:      time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+		})
+		s.Require().NoError(err)
+		return id
+	}
+	ledger := func(accID int64, direction models.TransactionDirection, amount int64) {
+		_, err := txnSvc.InsertTransaction(s.Ctx, userID, &models.TransactionReq{
+			AccountID: accID,
+			Direction: direction,
+			Amount:    decimal.NewFromInt(amount),
+			TxnDate:   date,
+		})
+		s.Require().NoError(err)
+	}
+	transfer := func(from, to, amount int64) {
+		_, err := txnSvc.InsertTransfer(s.Ctx, userID, &models.TransferReq{
+			SourceID:      from,
+			DestinationID: to,
+			Amount:        decimal.NewFromInt(amount),
+			CreatedAt:     date,
+		})
+		s.Require().NoError(err)
+	}
+
+	checkingID := account("Mixed Checking", checkingTypeID)
+	savingsID := account("Mixed Savings", savingsTypeID)
+	brokerageID := account("Mixed Brokerage", brokerageTypeID)
+	cardID := account("Mixed Card", creditCardTypeID)
+
+	ledger(checkingID, models.TxnDirectionIncome, 1000)
+	ledger(savingsID, models.TxnDirectionIncome, 50)
+	ledger(cardID, models.TxnDirectionExpense, 100)
+	transfer(checkingID, savingsID, 300)
+	transfer(savingsID, brokerageID, 200)
+	transfer(checkingID, cardID, 100)
+
+	cases := map[string]struct {
+		checkingOnly                        bool
+		inflow, outflow, savings, debt, net int64
+	}{
+		"checking only": {checkingOnly: true, inflow: 1000, outflow: 0, savings: 300, debt: 100, net: 600},
+		"all accounts":  {checkingOnly: false, inflow: 1050, outflow: -100, savings: 300, debt: 0, net: 650},
+	}
+
+	for name, tc := range cases {
+		s.Run(name, func() {
+			eq := func(want int64, got decimal.Decimal, label string) {
+				s.True(decimal.NewFromInt(want).Equal(got), "%s: want %d, got %s", label, want, got)
+			}
+
+			cashFlow, err := svc.GetYearlyCashFlowBreakdown(s.Ctx, userID, 2024, nil, tc.checkingOnly)
+			s.Require().NoError(err)
+			month := cashFlow.Months[4].Categories
+			eq(tc.inflow, month.Inflows, "cash flow inflows")
+			eq(tc.outflow, month.Outflows, "cash flow outflows")
+			eq(tc.savings, month.Savings, "cash flow savings")
+			eq(0, month.Investments, "cash flow investments")
+			eq(tc.debt, month.DebtRepayments, "cash flow debt")
+			eq(tc.net, month.Net, "cash flow net")
+
+			sankey, err := svc.GetYearlySankeyData(s.Ctx, userID, nil, 2024, tc.checkingOnly)
+			s.Require().NoError(err)
+			s.Require().NotNil(sankey)
+			eq(tc.inflow, sankey.TotalIncome, "sankey income")
+			eq(tc.outflow, sankey.Expenses, "sankey expenses")
+			eq(tc.savings, sankey.Savings, "sankey savings")
+			eq(0, sankey.Investments, "sankey investments")
+			eq(tc.debt, sankey.DebtRepayments, "sankey debt")
+
+			basic, err := svc.GetAccountBasicStatistics(s.Ctx, nil, userID, 2024, tc.checkingOnly)
+			s.Require().NoError(err)
+			eq(tc.inflow, basic.Inflow, "basic inflow")
+			eq(tc.outflow, basic.Outflow, "basic outflow")
+			eq(tc.net, basic.Net, "basic net")
+
+			breakdown, err := svc.GetYearlyBreakdownStats(s.Ctx, nil, userID, 2024, nil, tc.checkingOnly)
+			s.Require().NoError(err)
+			cur := breakdown.CurrentYear
+			eq(tc.inflow, cur.Inflow, "breakdown inflow")
+			eq(tc.savings, cur.SavingsAllocated, "breakdown savings")
+			eq(0, cur.InvestmentAllocated, "breakdown investments")
+			eq(tc.debt, cur.DebtAllocated, "breakdown debt")
+			eq(tc.net, cur.Net, "breakdown net")
+		})
+	}
+}
+
+func (s *AnalyticsServiceTestSuite) TestGetYearlySankeyData_AllAccountsWorksWithoutChecking() {
+	svc := s.TC.App.AnalyticsService
+	userID := int64(1)
+	zero := decimal.Zero
+	savingsID, err := s.TC.App.AccountService.InsertAccount(s.Ctx, userID, &models.AccountReq{
+		Name:          "Only Savings",
+		AccountTypeID: savingsTypeID,
+		Balance:       &zero,
+		OpenedAt:      time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+	})
+	s.Require().NoError(err)
+	_, err = s.TC.App.TransactionService.InsertTransaction(s.Ctx, userID, &models.TransactionReq{
+		AccountID: savingsID,
+		Direction: "income",
+		Amount:    decimal.NewFromInt(50),
+		TxnDate:   time.Date(2024, 5, 10, 0, 0, 0, 0, time.UTC),
+	})
+	s.Require().NoError(err)
+
+	checkingOnly, err := svc.GetYearlySankeyData(s.Ctx, userID, nil, 2024, true)
+	s.Require().NoError(err)
+	s.Nil(checkingOnly)
+
+	all, err := svc.GetYearlySankeyData(s.Ctx, userID, nil, 2024, false)
+	s.Require().NoError(err)
+	s.Require().NotNil(all)
+	s.True(all.TotalIncome.Equal(decimal.NewFromInt(50)), "income %s", all.TotalIncome)
 }

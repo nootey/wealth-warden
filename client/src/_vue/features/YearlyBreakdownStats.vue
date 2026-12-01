@@ -25,6 +25,7 @@ const selectedYear = ref<number>(new Date().getFullYear());
 const selectedComparisonYear = ref<number | null>(null);
 const accounts = ref<Account[]>([]);
 const selectedAccountID = ref<number | null>(props.accID ?? null);
+const checkingOnly = ref(true);
 
 const isLoadingYears = ref(false);
 const isLoadingStats = ref(false);
@@ -102,6 +103,14 @@ watch(selectedComparisonYear, async (newVal, oldVal) => {
   }
 });
 
+watch(checkingOnly, async () => {
+  try {
+    await loadStats();
+  } catch (e) {
+    toastStore.errorResponseToast(e);
+  }
+});
+
 watch(selectedAccountID, async (newVal, oldVal) => {
   if (newVal !== oldVal) {
     try {
@@ -120,6 +129,7 @@ async function loadStats() {
       selectedAccountID.value ?? null,
       selectedYear.value,
       selectedComparisonYear.value,
+      checkingOnly.value,
     );
     breakdownStats.value = res.data;
   } finally {
@@ -357,8 +367,7 @@ const formatChangePct = (pct?: number | null) => {
   <div v-if="breakdownStats" class="w-full flex flex-col gap-4 p-2">
     <div class="flex flex-row flex-wrap gap-3 w-full justify-between items-end">
       <span class="mobile-hide text-sm text-muted max-w-md">
-        Compare a year with another one, side by side. Cash flow comes from the
-        selected checking account.
+        Compare a year with another one, side by side.
       </span>
 
       <div class="grid grid-cols-2 gap-2 w-full md:flex md:flex-row md:w-auto">
@@ -393,14 +402,16 @@ const formatChangePct = (pct?: number | null) => {
             :options="accounts"
             overlay-class="w-0"
             option-value="id"
-            placeholder="All accounts"
+            :placeholder="checkingOnly ? 'All checking' : 'All accounts'"
             show-clear
           >
             <template #value="slotProps">
               <span v-if="slotProps.value">
                 {{ accounts.find((a) => a.id === slotProps.value)?.name }}
               </span>
-              <span v-else>All accounts</span>
+              <span v-else>{{
+                checkingOnly ? "All checking" : "All accounts"
+              }}</span>
             </template>
             <template #option="slotProps">
               <div class="flex flex-col min-w-0">
@@ -417,6 +428,18 @@ const formatChangePct = (pct?: number | null) => {
               </div>
             </template>
           </Select>
+        </div>
+
+        <div v-if="!accID" class="col-span-2 flex flex-col gap-1 md:w-auto">
+          <label for="breakdown-checking-only" class="text-xs text-muted">
+            Checking only
+          </label>
+          <ToggleSwitch
+            v-model="checkingOnly"
+            input-id="breakdown-checking-only"
+            :disabled="!!selectedAccountID"
+            class="scale-75 origin-left"
+          />
         </div>
       </div>
     </div>

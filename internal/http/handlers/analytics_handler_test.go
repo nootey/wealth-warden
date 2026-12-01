@@ -117,11 +117,22 @@ func (suite *AnalyticsHandlerTestSuite) TestGetYearlyCashFlowBreakdown_YearIsChe
 
 func (suite *AnalyticsHandlerTestSuite) TestGetYearlyCashFlowBreakdown_BindsQuery() {
 	account := int64(5)
-	suite.mockService.On("GetYearlyCashFlowBreakdown", mock.Anything, int64(123), 2024, &account).
+	suite.mockService.On("GetYearlyCashFlowBreakdown", mock.Anything, int64(123), 2024, &account, true).
 		Return(nil, nil)
 
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodGet, "/cashflow?year=2024&account=5", nil)
+	suite.router.ServeHTTP(w, req)
+
+	suite.Equal(http.StatusOK, w.Code)
+}
+
+func (suite *AnalyticsHandlerTestSuite) TestGetYearlyCashFlowBreakdown_CheckingOnlyCanBeTurnedOff() {
+	suite.mockService.On("GetYearlyCashFlowBreakdown", mock.Anything, int64(123), 2024, (*int64)(nil), false).
+		Return(nil, nil)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/cashflow?year=2024&checking_only=false", nil)
 	suite.router.ServeHTTP(w, req)
 
 	suite.Equal(http.StatusOK, w.Code)

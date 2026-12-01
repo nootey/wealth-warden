@@ -28,6 +28,7 @@ const selectedYear = ref<number>(new Date().getFullYear());
 const cashFlow = ref<YearlyCashFlowResponse>({ year: 0, months: [] });
 const accounts = ref<Account[]>([]);
 const selectedAccountID = ref<number | null>(null);
+const checkingOnly = ref(true);
 const selectedSeries = ref<string | null>(null);
 
 const seriesOptions = [
@@ -111,7 +112,11 @@ const statTiles = computed(() => {
   ];
 });
 
-async function getData(year: number | null, account: number | null = null) {
+async function getData(
+  year: number | null,
+  account: number | null = null,
+  onlyChecking = true,
+) {
   isLoadingStats.value = true;
   // Clear data first to prevent chart rendering with stale data
   cashFlow.value = { year: 0, months: [] };
@@ -121,7 +126,7 @@ async function getData(year: number | null, account: number | null = null) {
   }
 
   try {
-    const params: any = { year: year };
+    const params: any = { year: year, checking_only: onlyChecking };
     if (account) {
       params.account = account;
     }
@@ -171,13 +176,14 @@ onMounted(async () => {
     isLoadingStats.value = false;
     return;
   }
-  await getData(null, selectedAccountID.value);
+  await getData(null, selectedAccountID.value, checkingOnly.value);
 });
 
 watch(
-  () => [selectedYear.value, selectedAccountID.value] as const,
-  async ([year, account]) => {
-    await getData(year, account);
+  () =>
+    [selectedYear.value, selectedAccountID.value, checkingOnly.value] as const,
+  async ([year, account, onlyChecking]) => {
+    await getData(year, account, onlyChecking);
   },
   { flush: "post" },
 );
@@ -209,14 +215,16 @@ watch(
           :options="accounts"
           overlay-class="w-0"
           option-value="id"
-          placeholder="All accounts"
+          :placeholder="checkingOnly ? 'All checking' : 'All accounts'"
           show-clear
         >
           <template #value="slotProps">
             <span v-if="slotProps.value">
               {{ accounts.find((a) => a.id === slotProps.value)?.name }}
             </span>
-            <span v-else>All accounts</span>
+            <span v-else>{{
+              checkingOnly ? "All checking" : "All accounts"
+            }}</span>
           </template>
           <template #option="slotProps">
             <div class="flex flex-col">
@@ -231,6 +239,20 @@ watch(
             </div>
           </template>
         </Select>
+        <div class="flex items-center gap-1">
+          <ToggleSwitch
+            v-model="checkingOnly"
+            input-id="cash-flow-checking-only"
+            :disabled="!!selectedAccountID"
+            class="scale-75"
+          />
+          <label
+            for="cash-flow-checking-only"
+            class="text-xs text-muted whitespace-nowrap"
+          >
+            Checking only
+          </label>
+        </div>
         <Select
           v-model="selectedSeries"
           size="small"
@@ -272,7 +294,7 @@ watch(
         </div>
       </div>
       <YearlyCashFlowBreakdownChart
-        :key="`chart-${selectedYear}-${selectedAccountID ?? 'all'}-${cashFlow.months.length}`"
+        :key="`chart-${selectedYear}-${selectedAccountID ?? 'all'}-${checkingOnly}-${cashFlow.months.length}`"
         :is-mobile="isMobile"
         :data="cashFlow"
         :selected-series="selectedSeries"
