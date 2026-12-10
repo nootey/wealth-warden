@@ -185,6 +185,7 @@ defineExpose({ r$, localTransfer });
         <AvailableBalance
           v-if="mode !== 'update'"
           :account="localTransfer.source"
+          :on-fill="(v: string) => (amountNumber = Number(v))"
         />
       </div>
     </div>

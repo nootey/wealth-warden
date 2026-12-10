@@ -630,6 +630,7 @@ async function deleteRecord(id: number, tx_type: string) {
               mode === 'create' && selectedParentCategory?.name === 'expense'
             "
             :account="record.account"
+            :on-fill="(v: string) => (amountNumber = Number(v))"
           />
         </div>
       </div>
