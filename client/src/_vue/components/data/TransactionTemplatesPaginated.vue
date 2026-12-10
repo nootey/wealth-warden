@@ -32,6 +32,7 @@ const tabOptions = [
   { label: "Transfers", value: "transfer" },
 ];
 const activeTab = ref<"transaction" | "transfer">("transaction");
+const includeInactive = ref(false);
 
 onMounted(async () => {
   await getData();
@@ -40,6 +41,11 @@ onMounted(async () => {
 watch(activeTab, async () => {
   pager.reset();
   sort.value = { field: "next_run_at", order: 1 };
+  await getData();
+});
+
+watch(includeInactive, async () => {
+  pager.reset();
   await getData();
 });
 
@@ -55,6 +61,7 @@ const params = computed(() => {
     sort: sort.value,
     filters: null,
     template_type: activeTab.value,
+    include_inactive: includeInactive.value,
   };
 });
 const rows = ref([10, 25]);
@@ -237,8 +244,21 @@ defineExpose({ refresh });
         :allow-empty="false"
         size="small"
       />
+      <div class="flex items-center gap-1 ml-auto">
+        <ToggleSwitch
+          v-model="includeInactive"
+          input-id="templates-include-inactive"
+          class="scale-75"
+        />
+        <label
+          for="templates-include-inactive"
+          class="text-xs text-muted whitespace-nowrap"
+        >
+          Show inactive
+        </label>
+      </div>
       <Button
-        class="main-button ml-auto"
+        class="main-button"
         @click="manipulateDialog('addTemplate', true)"
       >
         <div class="flex flex-row gap-1 items-center">
@@ -340,6 +360,13 @@ defineExpose({ refresh });
             </template>
             <template v-else-if="col.field === 'category'">
               {{ data[col.field]?.display_name }}
+            </template>
+            <template
+              v-else-if="
+                col.field === 'frequency' && data.schedule_type === 'once'
+              "
+            >
+              Once
             </template>
             <template
               v-else-if="col.field === 'direction' || col.field === 'frequency'"

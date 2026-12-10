@@ -207,7 +207,7 @@ func TestTemplateStateAt(t *testing.T) {
 	now := time.Date(2026, time.March, 10, 0, 0, 0, 0, time.UTC)
 	yesterday := now.AddDate(0, 0, -1)
 	tomorrow := now.AddDate(0, 0, 1)
-	two, three := 2, 3
+	one, two, three := 1, 2, 3
 
 	tests := []struct {
 		name string
@@ -222,6 +222,9 @@ func TestTemplateStateAt(t *testing.T) {
 		{"end date today", models.TransactionTemplate{IsActive: true, EndDate: &now}, models.TemplateStateActive},
 		{"end date passed while active", models.TransactionTemplate{IsActive: true, EndDate: &yesterday}, models.TemplateStateExpired},
 		{"max runs wins over end date", models.TransactionTemplate{MaxRuns: &two, RunCount: 2, EndDate: &yesterday}, models.TemplateStateCompleted},
+		{"once not yet run", models.TransactionTemplate{IsActive: true, ScheduleType: models.TemplateScheduleOnce, MaxRuns: &one}, models.TemplateStateActive},
+		{"once ran", models.TransactionTemplate{ScheduleType: models.TemplateScheduleOnce, MaxRuns: &one, RunCount: 1}, models.TemplateStateExecuted},
+		{"recurring with one run reached", models.TransactionTemplate{ScheduleType: models.TemplateScheduleRecurring, MaxRuns: &one, RunCount: 1}, models.TemplateStateCompleted},
 	}
 
 	for _, tc := range tests {

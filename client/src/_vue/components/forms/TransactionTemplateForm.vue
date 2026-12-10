@@ -57,7 +57,6 @@ const presetOptions = [
   { label: "Recurring", value: "recurring" },
   { label: "Once", value: "once" },
 ];
-const selectedPreset = ref<string>("recurring");
 
 const isReadOnly = ref(false);
 const isImmutable = ref(false);
@@ -85,6 +84,7 @@ const isAccountRestricted = computed<boolean>(() => {
 const finishedReasons: Partial<Record<TemplateState, string>> = {
   completed: "Completed: max runs reached",
   expired: "Expired: end date passed",
+  executed: "Executed: ran once",
 };
 const finishedReason = computed<string | undefined>(() =>
   record.value.state ? finishedReasons[record.value.state] : undefined,
@@ -174,16 +174,20 @@ onMounted(async () => {
   }
 });
 
-watch(selectedPreset, (newPreset) => {
-  if (newPreset === "once") {
-    record.value.max_runs = 1;
-    record.value.end_date = null;
-    record.value.frequency = "Annually";
-  } else {
-    record.value.max_runs = null;
-    record.value.frequency = "";
-  }
-});
+watch(
+  () => record.value.schedule_type,
+  (scheduleType) => {
+    if (props.mode !== "create") return;
+    if (scheduleType === "once") {
+      record.value.max_runs = 1;
+      record.value.end_date = null;
+      record.value.frequency = "Annually";
+    } else {
+      record.value.max_runs = null;
+      record.value.frequency = "";
+    }
+  },
+);
 
 async function getSettings() {
   try {
@@ -219,6 +223,7 @@ function initData(): TransactionTemplate {
     id: null,
     name: "",
     template_type: props.templateType ?? "transaction",
+    schedule_type: "recurring",
     account_id: null,
     to_account_id: null,
     category_id: null,
@@ -503,6 +508,7 @@ async function startOperation() {
   const recordData: Record<string, unknown> = {
     name: record.value.name,
     template_type: effectiveTemplateType.value,
+    schedule_type: record.value.schedule_type,
     is_active: record.value.is_active,
     account_id: record.value.account.id,
     amount: record.value.amount,
@@ -744,7 +750,7 @@ async function startOperation() {
       <div v-if="!isImmutable" class="flex flex-row w-full justify-center">
         <div class="flex flex-col gap-1">
           <SelectButton
-            v-model="selectedPreset"
+            v-model="record.schedule_type"
             style="font-size: 0.875rem"
             size="small"
             :options="presetOptions"
@@ -758,7 +764,7 @@ async function startOperation() {
       </div>
 
       <div
-        v-if="selectedPreset === 'recurring'"
+        v-if="record.schedule_type === 'recurring'"
         class="flex flex-row w-full gap-2 items-center"
       >
         <div class="flex flex-col gap-1 w-full">
@@ -804,7 +810,7 @@ async function startOperation() {
       </div>
 
       <div
-        v-if="selectedPreset === 'recurring'"
+        v-if="record.schedule_type === 'recurring'"
         class="flex flex-row w-full gap-2 w-full"
       >
         <div class="flex flex-col gap-1 w-full">
@@ -830,7 +836,7 @@ async function startOperation() {
       </div>
 
       <div
-        v-if="selectedPreset === 'recurring'"
+        v-if="record.schedule_type === 'recurring'"
         class="flex flex-row w-full gap-2 w-full"
       >
         <div class="flex flex-col gap-1 w-full">

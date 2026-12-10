@@ -60,7 +60,7 @@ type TransactionServiceInterface interface {
 	RestoreTransaction(ctx context.Context, userID int64, id int64) error
 	RestoreCategory(ctx context.Context, userID int64, id int64) error
 	RestoreCategoryName(ctx context.Context, userID int64, id int64) error
-	FetchTransactionTemplatesPaginated(ctx context.Context, userID int64, p utils.PaginationParams, templateType string) ([]models.TransactionTemplate, *utils.Paginator, error)
+	FetchTransactionTemplatesPaginated(ctx context.Context, userID int64, p utils.PaginationParams, templateType string, includeInactive bool) ([]models.TransactionTemplate, *utils.Paginator, error)
 	FetchTransactionTemplateByID(ctx context.Context, userID int64, id int64) (*models.TransactionTemplate, error)
 	InsertTransactionTemplate(ctx context.Context, userID int64, req *models.TransactionTemplateReq) (int64, error)
 	UpdateTransactionTemplate(ctx context.Context, userID, id int64, req *models.TransactionTemplateReq) (int64, error)
@@ -2603,18 +2603,18 @@ func (s *TransactionService) RestoreCategoryName(ctx context.Context, userID int
 	return nil
 }
 
-func (s *TransactionService) FetchTransactionTemplatesPaginated(ctx context.Context, userID int64, p utils.PaginationParams, templateType string) ([]models.TransactionTemplate, *utils.Paginator, error) {
+func (s *TransactionService) FetchTransactionTemplatesPaginated(ctx context.Context, userID int64, p utils.PaginationParams, templateType string, includeInactive bool) ([]models.TransactionTemplate, *utils.Paginator, error) {
 	ks, err := utils.NewKeyset(models.TransactionTemplateSort, p)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	totalRecords, err := s.repo.CountTransactionTemplates(ctx, nil, userID, false, templateType)
+	totalRecords, err := s.repo.CountTransactionTemplates(ctx, nil, userID, !includeInactive, templateType)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	records, err := s.repo.FindTransactionTemplates(ctx, nil, userID, ks, templateType)
+	records, err := s.repo.FindTransactionTemplates(ctx, nil, userID, ks, !includeInactive, templateType)
 	if err != nil {
 		return nil, nil, utils.KeysetError(ks, err)
 	}
@@ -2750,6 +2750,11 @@ func (s *TransactionService) InsertTransactionTemplate(ctx context.Context, user
 		}
 	}
 
+	if err := utils.ValidateTemplateSchedule(req.ScheduleType, req.MaxRuns, req.EndDate); err != nil {
+		tx.Rollback()
+		return 0, err
+	}
+
 	var endDate *time.Time
 	if req.EndDate != nil {
 		e := utils.LocalMidnightUTC(*req.EndDate, loc)
@@ -2767,6 +2772,7 @@ func (s *TransactionService) InsertTransactionTemplate(ctx context.Context, user
 	tp := models.TransactionTemplate{
 		Name:         req.Name,
 		TemplateType: templateType,
+		ScheduleType: req.ScheduleType,
 		UserID:       userID,
 		AccountID:    account.ID,
 		ToAccountID:  toAccountID,
@@ -2811,6 +2817,7 @@ func (s *TransactionService) InsertTransactionTemplate(ctx context.Context, user
 	utils.CompareChanges("", account.Name, changes, "account")
 	utils.CompareChanges("", categoryName, changes, "category")
 	utils.CompareChanges("", tp.TemplateType, changes, "template_type")
+	utils.CompareChanges("", string(tp.ScheduleType), changes, "schedule_type")
 	utils.CompareChanges("", txnTypeStr, changes, "type")
 	utils.CompareChanges("", amountString, changes, "amount")
 	utils.CompareChanges("", firstRunStr, changes, "first_run")
@@ -2875,6 +2882,9 @@ func (s *TransactionService) UpdateTransactionTemplate(ctx context.Context, user
 	case models.TemplateStateExpired:
 		tx.Rollback()
 		return 0, apperr.New(apperr.Conflict, "cannot update expired template (end date passed)")
+	case models.TemplateStateExecuted:
+		tx.Rollback()
+		return 0, apperr.New(apperr.Conflict, "cannot update executed template (already ran)")
 	}
 
 	// pick the user's timezone from settings; fall back to UTC
@@ -2902,6 +2912,11 @@ func (s *TransactionService) UpdateTransactionTemplate(ctx context.Context, user
 			tx.Rollback()
 			return 0, apperr.New(apperr.Validation, "max runs out of bounds")
 		}
+	}
+
+	if err := utils.ValidateTemplateSchedule(exTp.ScheduleType, req.MaxRuns, req.EndDate); err != nil {
+		tx.Rollback()
+		return 0, err
 	}
 
 	var endDate *time.Time
@@ -3019,6 +3034,9 @@ func (s *TransactionService) ToggleTransactionTemplateActiveState(ctx context.Co
 		case models.TemplateStateExpired:
 			tx.Rollback()
 			return apperr.New(apperr.Conflict, "cannot enable expired template (end date passed)")
+		case models.TemplateStateExecuted:
+			tx.Rollback()
+			return apperr.New(apperr.Conflict, "cannot enable executed template (already ran)")
 		}
 	}
 

@@ -3924,6 +3924,144 @@ func (s *TransactionServiceTestSuite) TestFetchTransactionTemplate_PastEndDateIs
 	s.Equal(models.TemplateStateExpired, fetched.State)
 }
 
+func (s *TransactionServiceTestSuite) TestOnceTemplate_RunsOnceAndEndsExecuted() {
+	svc := s.TC.App.TransactionService
+	userID := int64(1)
+	accID := s.newNamedAccount(userID, "Once Template Account", decimal.NewFromInt(5000))
+	nextRun := utils.LocalMidnightUTC(time.Now().AddDate(0, 0, 10), time.UTC)
+	endDate := nextRun.AddDate(0, 6, 0)
+	direction := models.TxnDirectionExpense
+	one, five := 1, 5
+
+	req := &models.TransactionTemplateReq{
+		Name:         "Car registration",
+		TemplateType: "transaction",
+		ScheduleType: models.TemplateScheduleOnce,
+		AccountID:    accID,
+		Direction:    &direction,
+		Amount:       decimal.NewFromInt(150),
+		Frequency:    "annually",
+		NextRunAt:    nextRun,
+		MaxRuns:      &one,
+		IsActive:     true,
+	}
+
+	assertRejected := func(err error) {
+		var appErr *apperr.Error
+		s.Require().ErrorAs(err, &appErr)
+		s.Equal(apperr.Validation, appErr.Kind)
+		s.Equal("a once template runs one time and has no end date", appErr.Message)
+	}
+
+	tooManyRuns, noRunLimit, withEndDate := *req, *req, *req
+	tooManyRuns.MaxRuns = &five
+	noRunLimit.MaxRuns = nil
+	withEndDate.EndDate = &endDate
+	for _, bad := range []models.TransactionTemplateReq{tooManyRuns, noRunLimit, withEndDate} {
+		_, err := svc.InsertTransactionTemplate(s.Ctx, userID, &bad)
+		assertRejected(err)
+	}
+
+	id, err := svc.InsertTransactionTemplate(s.Ctx, userID, req)
+	s.Require().NoError(err)
+
+	fetched, err := svc.FetchTransactionTemplateByID(s.Ctx, userID, id)
+	s.Require().NoError(err)
+	s.Equal(models.TemplateScheduleOnce, fetched.ScheduleType)
+	s.Equal(models.TemplateStateActive, fetched.State)
+
+	badUpdate := *req
+	badUpdate.ScheduleType = models.TemplateScheduleRecurring
+	badUpdate.MaxRuns = &five
+	_, err = svc.UpdateTransactionTemplate(s.Ctx, userID, id, &badUpdate)
+	assertRejected(err)
+
+	_, err = svc.UpdateTransactionTemplate(s.Ctx, userID, id, req)
+	s.Require().NoError(err)
+
+	s.Require().NoError(svc.ExecuteTemplateEarly(s.Ctx, userID, id))
+
+	fetched, err = svc.FetchTransactionTemplateByID(s.Ctx, userID, id)
+	s.Require().NoError(err)
+	s.False(fetched.IsActive)
+	s.Equal(models.TemplateStateExecuted, fetched.State)
+
+	err = svc.ToggleTransactionTemplateActiveState(s.Ctx, userID, id)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "already ran")
+
+	_, err = svc.UpdateTransactionTemplate(s.Ctx, userID, id, req)
+	s.Require().Error(err)
+	s.Contains(err.Error(), "already ran")
+}
+
+func (s *TransactionServiceTestSuite) TestFetchTransactionTemplatesPaginated_HidesInactiveUnlessIncluded() {
+	svc := s.TC.App.TransactionService
+	accSvc := s.TC.App.AccountService
+	userID := int64(1)
+
+	initialBalance := decimal.NewFromInt(50000)
+	accID, err := accSvc.InsertAccount(s.Ctx, userID, &models.AccountReq{
+		Name:          "Template Visibility Account",
+		AccountTypeID: 1,
+		Balance:       &initialBalance,
+		OpenedAt:      time.Now().AddDate(-1, 0, 0),
+	})
+	s.Require().NoError(err)
+
+	nextRun := utils.LocalMidnightUTC(time.Now().AddDate(0, 0, 10), time.UTC)
+	pastEnd := utils.LocalMidnightUTC(time.Now().AddDate(0, 0, -1), time.UTC)
+	txnType := models.TxnDirectionExpense
+	oneRun := 1
+
+	newTemplate := func(name string, isActive bool, endDate *time.Time, maxRuns *int, runCount int) int64 {
+		tp := models.TransactionTemplate{
+			Name:         name,
+			UserID:       userID,
+			AccountID:    accID,
+			TemplateType: "transaction",
+			Direction:    &txnType,
+			Amount:       decimal.NewFromInt(25),
+			Frequency:    "monthly",
+			DayOfMonth:   nextRun.Day(),
+			NextRunAt:    nextRun,
+			EndDate:      endDate,
+			MaxRuns:      maxRuns,
+			RunCount:     runCount,
+			IsActive:     isActive,
+		}
+		s.Require().NoError(s.TC.DB.WithContext(s.Ctx).Create(&tp).Error)
+		if !isActive {
+			s.Require().NoError(s.TC.DB.WithContext(s.Ctx).Model(&tp).Update("is_active", false).Error)
+		}
+		return tp.ID
+	}
+
+	activeID := newTemplate("Visible rent", true, nil, nil, 0)
+	pausedID := newTemplate("Paused gym", false, nil, nil, 0)
+	expiredID := newTemplate("Expired lease", true, &pastEnd, nil, 0)
+	completedID := newTemplate("Paid once", true, nil, &oneRun, 1)
+
+	idsOf := func(includeInactive bool) []int64 {
+		records, _, err := svc.FetchTransactionTemplatesPaginated(s.Ctx, userID, utils.PaginationParams{RowsPerPage: 100}, "transaction", includeInactive)
+		s.Require().NoError(err)
+		ids := make([]int64, 0, len(records))
+		for _, r := range records {
+			ids = append(ids, r.ID)
+		}
+		return ids
+	}
+
+	visible := idsOf(false)
+	s.Contains(visible, activeID)
+	s.NotContains(visible, pausedID)
+	s.NotContains(visible, expiredID)
+	s.NotContains(visible, completedID)
+
+	all := idsOf(true)
+	s.Subset(all, []int64{activeID, pausedID, expiredID, completedID})
+}
+
 func (s *TransactionServiceTestSuite) TestProcessTemplate_SkipsCycleAlreadyRunEarly() {
 	svc := s.TC.App.TransactionService
 	accSvc := s.TC.App.AccountService

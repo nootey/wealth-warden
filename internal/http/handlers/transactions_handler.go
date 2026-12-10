@@ -619,8 +619,9 @@ func (h *TransactionHandler) GetTransactionTemplatesPaginated(c *gin.Context) {
 	qp := c.Request.URL.Query()
 	p := utils.GetPaginationParams(qp)
 	templateType := qp.Get("template_type")
+	includeInactive := strings.EqualFold(qp.Get("include_inactive"), "true")
 
-	records, paginator, err := h.Service.FetchTransactionTemplatesPaginated(ctx, userID, p, templateType)
+	records, paginator, err := h.Service.FetchTransactionTemplatesPaginated(ctx, userID, p, templateType, includeInactive)
 	if err != nil {
 		_ = c.Error(err)
 		return
