@@ -16,6 +16,7 @@ type (
 	CategoryNecessity     string
 	TransferStatus        string
 	TemplateState         string
+	TemplateScheduleType  string
 )
 
 const (
@@ -42,10 +43,21 @@ const (
 	TemplateStatePaused    TemplateState = "paused"
 	TemplateStateCompleted TemplateState = "completed"
 	TemplateStateExpired   TemplateState = "expired"
+	TemplateStateExecuted  TemplateState = "executed"
+
+	TemplateScheduleRecurring TemplateScheduleType = "recurring"
+	TemplateScheduleOnce      TemplateScheduleType = "once"
 )
 
 func (s TemplateState) IsFinished() bool {
-	return s == TemplateStateCompleted || s == TemplateStateExpired
+	return s == TemplateStateCompleted || s == TemplateStateExpired || s == TemplateStateExecuted
+}
+
+func (t TemplateScheduleType) FinishedState() TemplateState {
+	if t == TemplateScheduleOnce {
+		return TemplateStateExecuted
+	}
+	return TemplateStateCompleted
 }
 
 func (d TransactionDirection) IsValid() bool {
@@ -182,6 +194,7 @@ type TransactionTemplate struct {
 	ToAccountID  *int64                `json:"to_account_id,omitempty"`
 	CategoryID   *int64                `json:"category_id,omitempty"`
 	TemplateType string                `gorm:"not null;default:'transaction'" json:"template_type"`
+	ScheduleType TemplateScheduleType  `gorm:"not null;default:'recurring'" json:"schedule_type"`
 	Direction    *TransactionDirection `gorm:"enum(income,expense)" json:"direction,omitempty"`
 	Amount       decimal.Decimal       `gorm:"type:decimal(19,4);not null" json:"amount"`
 	Frequency    string                `gorm:"not null:enum(weekly,biweekly,monthly,quarterly,annually)" json:"frequency"`
@@ -469,6 +482,7 @@ type TemplateTimezoneUpdate struct {
 type TransactionTemplateReq struct {
 	Name         string                `json:"name" validate:"required,max=100"`
 	TemplateType string                `json:"template_type" validate:"required"`
+	ScheduleType TemplateScheduleType  `json:"schedule_type" validate:"required,oneof=recurring once"`
 	AccountID    int64                 `json:"account_id" validate:"required"`
 	ToAccountID  *int64                `json:"to_account_id,omitempty"`
 	CategoryID   *int64                `json:"category_id,omitempty"`

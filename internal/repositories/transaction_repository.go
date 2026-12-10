@@ -59,7 +59,7 @@ type TransactionRepositoryInterface interface {
 	RetimeOpeningTransactions(ctx context.Context, tx *gorm.DB, accountID int64, when time.Time) error
 	RestoreCategory(ctx context.Context, tx *gorm.DB, id int64, userID int64) error
 	RestoreCategoryName(ctx context.Context, tx *gorm.DB, id int64, userID int64, name string) error
-	FindTransactionTemplates(ctx context.Context, tx *gorm.DB, userID int64, ks utils.Keyset, templateType string) ([]models.TransactionTemplate, error)
+	FindTransactionTemplates(ctx context.Context, tx *gorm.DB, userID int64, ks utils.Keyset, onlyActive bool, templateType string) ([]models.TransactionTemplate, error)
 	CountTransactionTemplates(ctx context.Context, tx *gorm.DB, userID int64, onlyActive bool, templateType string) (int64, error)
 	FindTransactionTemplateByID(ctx context.Context, tx *gorm.DB, ID, userID int64) (models.TransactionTemplate, error)
 	FindTransactionTemplateByIDForUpdate(ctx context.Context, tx *gorm.DB, ID, userID int64) (models.TransactionTemplate, error)
@@ -970,7 +970,7 @@ func (r *TransactionRepository) RestoreCategoryName(ctx context.Context, tx *gor
 	return res.Error
 }
 
-func (r *TransactionRepository) FindTransactionTemplates(ctx context.Context, tx *gorm.DB, userID int64, ks utils.Keyset, templateType string) ([]models.TransactionTemplate, error) {
+func (r *TransactionRepository) FindTransactionTemplates(ctx context.Context, tx *gorm.DB, userID int64, ks utils.Keyset, onlyActive bool, templateType string) ([]models.TransactionTemplate, error) {
 	db := tx
 	if db == nil {
 		db = r.db
@@ -983,6 +983,10 @@ func (r *TransactionRepository) FindTransactionTemplates(ctx context.Context, tx
 		Preload("Category").
 		Preload("Account").
 		Preload("ToAccount")
+
+	if onlyActive {
+		q = utils.ApplyActiveTemplateFilter(q, time.Now().UTC())
+	}
 
 	if templateType != "" {
 		q = q.Where("template_type = ?", templateType)
@@ -1075,7 +1079,7 @@ func (r *TransactionRepository) CountTransactionTemplates(ctx context.Context, t
 		Where("user_id = ?", userID)
 
 	if onlyActive {
-		q = q.Where("is_active = ?", true)
+		q = utils.ApplyActiveTemplateFilter(q, time.Now().UTC())
 	}
 
 	if templateType != "" {

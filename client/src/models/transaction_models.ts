@@ -119,12 +119,16 @@ export interface TemplateSummary {
   projected_net: string;
 }
 
-export type TemplateState = "active" | "paused" | "completed" | "expired";
+export type TemplateState =
+  "active" | "paused" | "completed" | "expired" | "executed";
+
+export type TemplateScheduleType = "recurring" | "once";
 
 export interface TransactionTemplate {
   id: number | null;
   name: string;
   template_type: string;
+  schedule_type: TemplateScheduleType;
   account_id: number | null;
   to_account_id?: number | null;
   category_id: number | null;

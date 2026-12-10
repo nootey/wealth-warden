@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 )
 
 type AccountCheckOption int
@@ -91,7 +92,7 @@ func CalculateNextRun(current time.Time, frequency string, dayOfMonth int, loc *
 func TemplateStateAt(tp *models.TransactionTemplate, at time.Time) models.TemplateState {
 	switch {
 	case tp.MaxRuns != nil && tp.RunCount >= *tp.MaxRuns:
-		return models.TemplateStateCompleted
+		return tp.ScheduleType.FinishedState()
 	case tp.EndDate != nil && at.After(*tp.EndDate):
 		return models.TemplateStateExpired
 	case tp.IsActive:
@@ -99,6 +100,23 @@ func TemplateStateAt(tp *models.TransactionTemplate, at time.Time) models.Templa
 	default:
 		return models.TemplateStatePaused
 	}
+}
+
+// Mirrors TemplateStateAt == active. Expired and completed templates can keep is_active set.
+func ApplyActiveTemplateFilter(query *gorm.DB, at time.Time) *gorm.DB {
+	return query.Where("transaction_templates.is_active = ?", true).
+		Where("transaction_templates.max_runs IS NULL OR transaction_templates.run_count < transaction_templates.max_runs").
+		Where("transaction_templates.end_date IS NULL OR transaction_templates.end_date >= ?", at)
+}
+
+func ValidateTemplateSchedule(scheduleType models.TemplateScheduleType, maxRuns *int, endDate *time.Time) error {
+	if scheduleType != models.TemplateScheduleOnce {
+		return nil
+	}
+	if maxRuns == nil || *maxRuns != 1 || endDate != nil {
+		return apperr.New(apperr.Validation, "a once template runs one time and has no end date")
+	}
+	return nil
 }
 
 func CategorizeTransferDestination(accountType *models.AccountType) (isSavings, isInvestment, isDebt bool) {
