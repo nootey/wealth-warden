@@ -141,6 +141,7 @@ services:
       - run
       - /etc/alloy/config.alloy
       - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
     volumes:
       - ./config/docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - ./logs:/app/logs:ro
