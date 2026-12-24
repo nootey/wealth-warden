@@ -75,11 +75,15 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - OTEL_EXPORTER_OTLP_ENDPOINT=tempo:4317
+    # Lets the API reach an invoicr that runs on the host (receipt scanning)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - logs:/app/logs
       - exports:/app/storage/exports
       - imports:/app/storage/imports
       - reports:/app/storage/reports
+      - receipt_scans:/app/storage/scans
     networks:
       - app_network
 
@@ -196,6 +200,7 @@ configs:
 volumes:
   postgres_data:
   redis:
+  receipt_scans:
   prometheus_data:
   tempo_data:
   grafana_data:

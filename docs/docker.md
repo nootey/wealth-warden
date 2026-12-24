@@ -115,6 +115,19 @@ REDIS_PASSWORD=<a strong password>
 
 Start the stack with `make docker-up`, as above.
 
+## Receipt scanning
+
+Receipt scanning is optional. It needs [invoicr](https://github.com/xBlaz3kx/invoicr), a separate service that reads the photos.
+
+1. Set `ENCRYPTION_KEY` in `.env`. Create it with `openssl rand -base64 32`. It encrypts the API keys that users save. If you change it, users must enter their keys again.
+2. Restart the stack.
+3. Open Settings > Receipt scanning as the super admin and save the invoicr URL. If invoicr runs on the same host, use `http://host.docker.internal:8080`.
+4. Each user enters an API key with the `extract` permission and turns scanning on.
+
+On Linux, a container cannot reach a port that is published on `127.0.0.1`. Publish the invoicr port on an address that the API container can reach, such as the Docker bridge (`172.17.0.1`), and keep it closed to the internet.
+
+The photos are in the `receipt_scans` volume. A database backup does not contain them.
+
 ## Deploy without the source code
 
 A host that only runs the published images needs these files from the repository, in one folder:
