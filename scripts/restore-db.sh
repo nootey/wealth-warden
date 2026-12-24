@@ -46,6 +46,7 @@ _kill_app
 POSTGRES_USER="${DATABASE_USER:-postgres}"
 POSTGRES_PASSWORD="${DATABASE_PASSWORD:-postgres}"
 POSTGRES_DB="${DATABASE_NAME:-wealth_warden}"
+POSTGRES_PORT="${DATABASE_PORT:-5432}"
 
 ENV_FILE="$ROOT_DIR/.env"
 if [ -f "$ENV_FILE" ]; then
@@ -56,23 +57,17 @@ if [ -f "$ENV_FILE" ]; then
             DATABASE_USER)     POSTGRES_USER="$value" ;;
             DATABASE_PASSWORD) POSTGRES_PASSWORD="$value" ;;
             DATABASE_NAME)     POSTGRES_DB="$value" ;;
+            DATABASE_PORT)     POSTGRES_PORT="$value" ;;
         esac
-    done < <(grep -E "^DATABASE_(USER|PASSWORD|NAME)=" "$ENV_FILE")
+    done < <(grep -E "^DATABASE_(USER|PASSWORD|NAME|PORT)=" "$ENV_FILE")
 fi
 
 # --- Find the running Postgres container ---
-CONTAINER_ID=$(docker ps --filter "ancestor=postgres" --format "{{.ID}}" | head -1)
+# Match on the published port, as the app does. Name or image lookups can hit another project's Postgres.
+CONTAINER_ID=$(docker ps --filter "publish=$POSTGRES_PORT" --format "{{.ID}}" | head -1)
 
 if [ -z "$CONTAINER_ID" ]; then
-    CONTAINER_ID=$(docker ps --filter "name=db" --format "{{.ID}}" | head -1)
-fi
-
-if [ -z "$CONTAINER_ID" ]; then
-    CONTAINER_ID=$(docker ps --filter "name=postgres" --format "{{.ID}}" | head -1)
-fi
-
-if [ -z "$CONTAINER_ID" ]; then
-    echo "Error: no running PostgreSQL container found" >&2
+    echo "Error: no running container publishes port $POSTGRES_PORT" >&2
     exit 1
 fi
 
