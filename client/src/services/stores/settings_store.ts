@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import type { ReceiptScanningProvider } from "../../models/settings_models.ts";
 import apiClient from "../api/api_client.ts";
+import type { ReceiptScanSettings } from "../../models/settings_models.ts";
 
 export const useSettingsStore = defineStore("settings", {
   state: () => ({
@@ -32,6 +33,17 @@ export const useSettingsStore = defineStore("settings", {
     async updateProfileSettings(settings: object) {
       return await apiClient.put(`${this.apiPrefix}/users/profile`, settings);
     },
+    async getReceiptScanSettings(): Promise<ReceiptScanSettings> {
+      const res = await apiClient.get(`${this.apiPrefix}/receipt-scanning`);
+      return res.data;
+    },
+    async updateReceiptScanSettings(settings: object) {
+      const res = await apiClient.put(
+        `${this.apiPrefix}/receipt-scanning`,
+        settings,
+      );
+      return res.data;
+    },
     async updateReceiptScanProvider(
       provider: ReceiptScanningProvider,
       url: string,
@@ -39,6 +51,13 @@ export const useSettingsStore = defineStore("settings", {
       const res = await apiClient.put(
         `${this.apiPrefix}/receipt-scanning/provider`,
         { provider, url },
+      );
+      return res.data;
+    },
+    async testReceiptScanConnection(apiKey: string | null) {
+      const res = await apiClient.post(
+        `${this.apiPrefix}/receipt-scanning/test`,
+        { api_key: apiKey },
       );
       return res.data;
     },

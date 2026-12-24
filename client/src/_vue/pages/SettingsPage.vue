@@ -2,11 +2,13 @@
 import { computed } from "vue";
 import { useRoute, RouterLink } from "vue-router";
 import vueHelper from "../../utils/vue_helper.ts";
+import { useFeatureFlags } from "../../utils/use_feature_flags.ts";
 import { usePermissions } from "../../utils/use_permissions.ts";
 import PageHeader from "../components/layout/PageHeader.vue";
 
 const route = useRoute();
 const { hasPermission } = usePermissions();
+const { hasFeature } = useFeatureFlags();
 
 type SettingsMenuItem = {
   name: string;
@@ -51,6 +53,12 @@ const items: SettingsMenuItem[] = [
     block: !hasPermission("manage_data"),
   },
   {
+    name: "settings.receipt_scanning",
+    label: "Receipt scanning",
+    icon: "pi-camera",
+    block: !hasPermission("manage_data") || !hasFeature("receipt_scanning"),
+  },
+  {
     name: "",
     label: "Roles",
     separator: true,
@@ -72,7 +80,7 @@ const pageTitle = computed(() => {
   if (!route.name) return "Settings";
   const parts = String(route.name).split(".");
   const last = parts[parts.length - 1];
-  return vueHelper.capitalize(last);
+  return vueHelper.formatString(last ?? "");
 });
 </script>
 

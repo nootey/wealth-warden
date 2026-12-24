@@ -18,6 +18,10 @@ const statusConfig: Record<string, { label: string; class: string }> = {
   completed: { label: "Completed", class: "status-success" },
   success: { label: "Success", class: "status-success" },
   failed: { label: "Failed", class: "status-fail" },
+  queued: { label: "Queued", class: "status-default" },
+  waiting: { label: "Needs review", class: "status-pending" },
+  confirmed: { label: "Confirmed", class: "status-success" },
+  rejected: { label: "Rejected", class: "status-default" },
 };
 
 const displayLabel = computed(() => {

@@ -16,6 +16,15 @@ export type UserSettings = {
   default_sheet_separator: string;
 };
 
+export type ReceiptScanSettings = {
+  available: boolean;
+  url_set: boolean;
+  enabled: boolean;
+  has_api_key: boolean;
+  account_id: number | null;
+  auto_confirm: boolean;
+};
+
 export type ReceiptScanningProvider = "invoicr";
 
 export type GeneralSettings = {

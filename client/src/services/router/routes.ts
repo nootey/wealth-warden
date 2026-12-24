@@ -1,5 +1,6 @@
 import type { RouteRecordRaw } from "vue-router";
 import Login from "../../_vue/features/auth/Login.vue";
+import type { FeatureKey } from "../../models/feature_flag_models.ts";
 
 declare module "vue-router" {
   interface RouteMeta {
@@ -8,6 +9,7 @@ declare module "vue-router" {
     emailConfirmed?: boolean;
     permsAny?: string[]; // allow if the user has ANY of these
     permsAll?: string[]; // allow only if the user has ALL of these
+    feature?: FeatureKey; // allow only if the flag is on for the user
   }
 }
 
@@ -136,6 +138,17 @@ const routes: RouteRecordRaw[] = [
         name: "settings.rules",
         component: () => import("../../_vue/pages/Settings/RulesSettings.vue"),
         meta: { title: "Rules", permsAny: ["manage_data"] },
+      },
+      {
+        path: "receipt-scanning",
+        name: "settings.receipt_scanning",
+        component: () =>
+          import("../../_vue/pages/Settings/ReceiptScanningSettings.vue"),
+        meta: {
+          title: "Receipt scanning",
+          permsAny: ["manage_data"],
+          feature: "receipt_scanning",
+        },
       },
       {
         path: "roles",
