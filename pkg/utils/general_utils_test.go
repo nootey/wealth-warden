@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"wealth-warden/internal/apperr"
@@ -394,4 +395,12 @@ func TestEncryptString(t *testing.T) {
 	require.Error(t, err, "the key of one user must not work for another")
 	_, err = utils.EncryptString("c2hvcnQ=", "secret", "")
 	require.Error(t, err)
+}
+
+func TestReceiptDescription(t *testing.T) {
+	assert.Equal(t, "dm - Milk", utils.ReceiptDescription(" dm ", "Milk"))
+	assert.Equal(t, "dm", utils.ReceiptDescription("dm", " "))
+	assert.Equal(t, "Milk", utils.ReceiptDescription("", "Milk"))
+	assert.Empty(t, utils.ReceiptDescription("", ""))
+	assert.Equal(t, strings.Repeat("č", utils.MaxReceiptTextLength), utils.ReceiptDescription(strings.Repeat("č", 300), ""))
 }

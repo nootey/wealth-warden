@@ -53,6 +53,7 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 	savingsHandler := httpHandlers.NewSavingsHandler(r.Container.SavingsService, validator)
 	notificationHandler := httpHandlers.NewNotificationHandler(r.Container.NotificationService)
 	websocketHandler := httpHandlers.NewWebsocketHandler(r.Container.Hub, r.Container.Config)
+	receiptScanHandler := httpHandlers.NewReceiptScanHandler(r.Container.ReceiptScanService, validator)
 	sessionsHandler := httpHandlers.NewSessionsHandler(r.Container.SessionsService)
 
 	// Register routes
@@ -88,6 +89,7 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 	notesHandler.Routes(protected.Group("/notes"))
 	rulesHandler.Routes(protected.Group("/rules"))
 	roleHandler.Routes(protected.Group("/users/roles"))
+	receiptScanHandler.Routes(protected.Group("/receipt-scans"))
 	settingsHandler.Routes(protected.Group("/settings"))
 	savingsHandler.Routes(protected.Group("/savings"))
 	notificationHandler.Routes(protected.Group("/notifications"))

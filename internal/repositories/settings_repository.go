@@ -14,6 +14,8 @@ type SettingsRepositoryInterface interface {
 	FetchGeneralSettings(ctx context.Context, tx *gorm.DB) (*models.SettingsGeneral, error)
 	FetchUserSettings(ctx context.Context, tx *gorm.DB, userID int64) (*models.SettingsUser, error)
 	UpdateUserSettings(ctx context.Context, tx *gorm.DB, userID int64, record models.SettingsUser) error
+	UpdateReceiptScanSettings(ctx context.Context, tx *gorm.DB, userID int64, record models.SettingsUser) error
+	UpdateInvoicrURL(ctx context.Context, tx *gorm.DB, url *string) error
 }
 
 type SettingsRepository struct {
@@ -116,4 +118,42 @@ func (r *SettingsRepository) UpdateUserSettings(ctx context.Context, tx *gorm.DB
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+func (r *SettingsRepository) UpdateReceiptScanSettings(ctx context.Context, tx *gorm.DB, userID int64, record models.SettingsUser) error {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	res := db.Model(&models.SettingsUser{}).
+		Where("user_id = ?", userID).
+		Updates(map[string]any{
+			"receipt_scan_enabled":      record.ReceiptScanEnabled,
+			"receipt_scan_api_key":      record.ReceiptScanAPIKey,
+			"receipt_scan_account_id":   record.ReceiptScanAccountID,
+			"receipt_scan_auto_confirm": record.ReceiptScanAutoConf,
+			"updated_at":                time.Now().UTC(),
+		})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func (r *SettingsRepository) UpdateInvoicrURL(ctx context.Context, tx *gorm.DB, url *string) error {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	// The table holds exactly one row.
+	return db.Model(&models.SettingsGeneral{}).
+		Where("TRUE").
+		Updates(map[string]any{"invoicr_url": url, "updated_at": time.Now().UTC()}).Error
 }

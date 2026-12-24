@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 	_ "time/tzdata"
 	"wealth-warden/internal/apperr"
@@ -13,6 +15,7 @@ import (
 	"wealth-warden/internal/models"
 	"wealth-warden/internal/repositories"
 	"wealth-warden/internal/sessions"
+	"wealth-warden/pkg/invoicr"
 	"wealth-warden/pkg/utils"
 
 	"go.uber.org/zap"
@@ -26,6 +29,10 @@ type SettingsServiceInterface interface {
 	FetchAvailableCurrencies(ctx context.Context) ([]models.CurrencyInfo, error)
 	UpdatePreferenceSettings(ctx context.Context, userID int64, req models.PreferenceSettingsReq) error
 	UpdateProfileSettings(ctx context.Context, userID int64, req models.ProfileSettingsReq) error
+	FetchReceiptScanSettings(ctx context.Context, userID int64) (*models.ReceiptScanSettings, error)
+	UpdateReceiptScanSettings(ctx context.Context, userID int64, req models.ReceiptScanSettingsReq) error
+	UpdateReceiptScanURL(ctx context.Context, userID int64, req models.ReceiptScanURLReq) error
+	TestReceiptScanConnection(ctx context.Context, userID int64, req models.ReceiptScanTestReq) error
 }
 
 type SettingsService struct {
@@ -33,6 +40,7 @@ type SettingsService struct {
 	logger        *zap.Logger
 	repo          repositories.SettingsRepositoryInterface
 	userRepo      repositories.UserRepositoryInterface
+	accRepo       repositories.AccountRepositoryInterface
 	jobDispatcher jobqueue.Dispatcher
 	sessionStore  *sessions.Store
 }
@@ -42,6 +50,7 @@ func NewSettingsService(
 	logger *zap.Logger,
 	repo *repositories.SettingsRepository,
 	userRepo *repositories.UserRepository,
+	accRepo *repositories.AccountRepository,
 	jobDispatcher jobqueue.Dispatcher,
 	sessionStore *sessions.Store,
 ) *SettingsService {
@@ -50,6 +59,7 @@ func NewSettingsService(
 		logger:        logger,
 		repo:          repo,
 		userRepo:      userRepo,
+		accRepo:       accRepo,
 		jobDispatcher: jobDispatcher,
 		sessionStore:  sessionStore,
 	}
@@ -322,5 +332,171 @@ func (s *SettingsService) UpdateProfileSettings(ctx context.Context, userID int6
 		return err
 	}
 
+	return nil
+}
+
+func (s *SettingsService) FetchReceiptScanSettings(ctx context.Context, userID int64) (*models.ReceiptScanSettings, error) {
+	general, err := s.repo.FetchGeneralSettings(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := s.repo.FetchUserSettings(ctx, nil, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &models.ReceiptScanSettings{
+		Available:   s.cfg.EncryptionKey != "",
+		URLSet:      general.InvoicrURL != nil,
+		Enabled:     settings.ReceiptScanEnabled,
+		HasAPIKey:   settings.ReceiptScanAPIKey != nil,
+		AccountID:   settings.ReceiptScanAccountID,
+		AutoConfirm: settings.ReceiptScanAutoConf,
+	}, nil
+}
+
+func (s *SettingsService) UpdateReceiptScanSettings(ctx context.Context, userID int64, req models.ReceiptScanSettingsReq) error {
+	general, err := s.repo.FetchGeneralSettings(ctx, nil)
+	if err != nil {
+		return err
+	}
+	existing, err := s.repo.FetchUserSettings(ctx, nil, userID)
+	if err != nil {
+		return err
+	}
+
+	record := models.SettingsUser{
+		ReceiptScanEnabled:   req.Enabled,
+		ReceiptScanAPIKey:    existing.ReceiptScanAPIKey,
+		ReceiptScanAccountID: req.AccountID,
+		ReceiptScanAutoConf:  req.AutoConfirm,
+	}
+	if req.APIKey != nil {
+		record.ReceiptScanAPIKey = nil
+		if key := strings.TrimSpace(*req.APIKey); key != "" {
+			if s.cfg.EncryptionKey == "" {
+				return apperr.New(apperr.Conflict, "The server has no encryption key, so it cannot save the API key")
+			}
+			encrypted, err := utils.EncryptString(s.cfg.EncryptionKey, key, utils.ReceiptScanKeyPurpose(userID))
+			if err != nil {
+				return err
+			}
+			record.ReceiptScanAPIKey = &encrypted
+		}
+	}
+
+	if req.Enabled && (general.InvoicrURL == nil || record.ReceiptScanAPIKey == nil) {
+		return ErrReceiptScanNotSetUp
+	}
+	if req.AutoConfirm && req.AccountID == nil {
+		return apperr.New(apperr.Validation, "Auto confirm needs a default account")
+	}
+	if req.AccountID != nil {
+		account, err := s.accRepo.FindAccountByID(ctx, nil, *req.AccountID, userID, false)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrInvalidAccountID
+			}
+			return err
+		}
+		if err := utils.ValidateAccount(account, ""); err != nil {
+			return err
+		}
+	}
+
+	if err := s.repo.UpdateReceiptScanSettings(ctx, nil, userID, record); err != nil {
+		return err
+	}
+
+	accountID := func(id *int64) string {
+		if id == nil {
+			return ""
+		}
+		return strconv.FormatInt(*id, 10)
+	}
+	changes := utils.InitChanges()
+	utils.CompareChanges(strconv.FormatBool(existing.ReceiptScanEnabled), strconv.FormatBool(req.Enabled), changes, "receipt_scan_enabled")
+	utils.CompareChanges(strconv.FormatBool(existing.ReceiptScanAutoConf), strconv.FormatBool(req.AutoConfirm), changes, "receipt_scan_auto_confirm")
+	utils.CompareChanges(accountID(existing.ReceiptScanAccountID), accountID(req.AccountID), changes, "receipt_scan_account_id")
+	if req.APIKey != nil {
+		// Only the fact that it changed, never the key.
+		utils.CompareChanges("", "changed", changes, "receipt_scan_api_key")
+	}
+	return s.logReceiptScanChanges(ctx, userID, "user_settings", changes)
+}
+
+func (s *SettingsService) UpdateReceiptScanURL(ctx context.Context, userID int64, req models.ReceiptScanURLReq) error {
+	existing, err := s.repo.FetchGeneralSettings(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	var url *string
+	if trimmed := strings.TrimRight(strings.TrimSpace(req.URL), "/"); trimmed != "" {
+		if err := invoicr.ValidateURL(trimmed); err != nil {
+			return apperr.Wrap(apperr.Validation, "The URL is not valid: "+err.Error(), err)
+		}
+		url = &trimmed
+	}
+	if err := s.repo.UpdateInvoicrURL(ctx, nil, url); err != nil {
+		return err
+	}
+
+	changes := utils.InitChanges()
+	utils.CompareChanges(utils.SafeString(existing.InvoicrURL), utils.SafeString(url), changes, "invoicr_url")
+	return s.logReceiptScanChanges(ctx, userID, "general_settings", changes)
+}
+
+func (s *SettingsService) logReceiptScanChanges(ctx context.Context, userID int64, category string, changes *utils.Changes) error {
+	if changes.IsEmpty() {
+		return nil
+	}
+	return s.jobDispatcher.Dispatch(ctx, jobqueue.ActivityLogArgs{
+		Event:       "update",
+		Category:    category,
+		Description: nil,
+		Payload:     changes,
+		Causer:      &userID,
+	})
+}
+
+func (s *SettingsService) TestReceiptScanConnection(ctx context.Context, userID int64, req models.ReceiptScanTestReq) error {
+	var url string
+	if req.URL != nil {
+		url = strings.TrimRight(strings.TrimSpace(*req.URL), "/")
+	} else {
+		general, err := s.repo.FetchGeneralSettings(ctx, nil)
+		if err != nil {
+			return err
+		}
+		url = utils.SafeString(general.InvoicrURL)
+	}
+	if url == "" {
+		return ErrReceiptScanNotSetUp
+	}
+	if err := invoicr.ValidateURL(url); err != nil {
+		return apperr.Wrap(apperr.Validation, "The URL is not valid: "+err.Error(), err)
+	}
+
+	var key string
+	if req.APIKey != nil {
+		key = strings.TrimSpace(*req.APIKey)
+	} else {
+		settings, err := s.repo.FetchUserSettings(ctx, nil, userID)
+		if err != nil {
+			return err
+		}
+		if settings.ReceiptScanAPIKey != nil {
+			if key, err = utils.DecryptString(s.cfg.EncryptionKey, *settings.ReceiptScanAPIKey, utils.ReceiptScanKeyPurpose(userID)); err != nil {
+				return ErrReceiptScanBadCipher
+			}
+		}
+	}
+	if key == "" {
+		return ErrReceiptScanNotSetUp
+	}
+
+	if err := invoicr.NewClient(url, key).Check(ctx); err != nil {
+		return apperr.Wrap(apperr.Conflict, invoicr.ErrorMessage(err), err)
+	}
 	return nil
 }

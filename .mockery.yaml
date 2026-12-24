@@ -20,6 +20,8 @@ packages:
       ImportServiceInterface:
       SavingsServiceInterface:
       InvestmentServiceInterface:
+      ReceiptScanServiceInterface:
+      SettingsServiceInterface:
   wealth-warden/pkg/validators:
     interfaces:
       Validator:
