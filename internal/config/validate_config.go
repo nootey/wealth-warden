@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 
 	"github.com/go-playground/validator/v10"
@@ -15,6 +16,12 @@ func ValidateConfig(cfg *Config) error {
 
 	if cfg.Release && cfg.Redis.Password == "" {
 		return errors.New("release mode requires a redis password")
+	}
+
+	if cfg.EncryptionKey != "" {
+		if key, err := base64.StdEncoding.DecodeString(cfg.EncryptionKey); err != nil || len(key) != 32 {
+			return errors.New("encryption_key must be 32 bytes in base64 (openssl rand -base64 32)")
+		}
 	}
 
 	return nil
