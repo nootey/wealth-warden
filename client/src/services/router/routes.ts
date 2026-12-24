@@ -17,6 +17,7 @@ import CategoriesSettings from "../../_vue/pages/Settings/CategoriesSettings.vue
 import RulesSettings from "../../_vue/pages/Settings/RulesSettings.vue";
 import RolesSettings from "../../_vue/pages/Settings/RolesSettings.vue";
 import DataSettings from "../../_vue/pages/Settings/DataSettings.vue";
+import ReceiptScanningSettings from "../../_vue/pages/Settings/ReceiptScanningSettings.vue";
 import SecuritySettings from "../../_vue/pages/Settings/SecuritySettings.vue";
 import InvestmentsPage from "../../_vue/pages/InvestmentsPage.vue";
 import AnalyticsPage from "../../_vue/pages/AnalyticsPage.vue";
@@ -153,6 +154,12 @@ const routes: RouteRecordRaw[] = [
         name: "settings.rules",
         component: RulesSettings,
         meta: { title: "Rules", permsAny: ["manage_data"] },
+      },
+      {
+        path: "receipt-scanning",
+        name: "settings.receipt_scanning",
+        component: ReceiptScanningSettings,
+        meta: { title: "Receipt scanning", permsAny: ["manage_data"] },
       },
       {
         path: "roles",

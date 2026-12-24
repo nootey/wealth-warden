@@ -3,7 +3,8 @@ export type WsEventType =
   | "report.failed"
   | "notification.created"
   | "asset.pnl_synced"
-  | "user_job.updated";
+  | "user_job.updated"
+  | "receipt_scan.updated";
 
 export interface WsEvent {
   type: WsEventType;
@@ -22,6 +23,10 @@ export interface AssetPnLPayload {
 export interface UserJobPayload {
   kind: string;
   state: string;
+}
+
+export interface ReceiptScanPayload {
+  scan_id: number;
 }
 
 export type WsHandler = (payload: unknown) => void;

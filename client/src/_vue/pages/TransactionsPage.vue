@@ -17,15 +17,20 @@ import TransactionTemplatesPaginated from "../components/data/TransactionTemplat
 import PageHeader from "../components/layout/PageHeader.vue";
 import EmptyState from "../components/base/EmptyState.vue";
 import ShowLoading from "../components/base/ShowLoading.vue";
+import ReceiptScansPaginated from "../components/data/ReceiptScansPaginated.vue";
+import ReceiptScanUpload from "../features/receipts/ReceiptScanUpload.vue";
+import { useSettingsStore } from "../../services/stores/settings_store.ts";
 
 const toastStore = useToastStore();
 const transactionStore = useTransactionStore();
 const accountStore = useAccountStore();
+const settingsStore = useSettingsStore();
 
 onMounted(async () => {
   await transactionStore.getCategories();
   await accountStore.getAllAccounts(false, true);
   await getTrTemplateCount();
+  await getScanSettings();
   await checkHasRecords();
 });
 
@@ -36,6 +41,8 @@ const trRef = ref<InstanceType<typeof TransfersPaginated> | null>(null);
 const txRef = ref<InstanceType<typeof TransactionsPaginated> | null>(null);
 
 const createModal = ref(false);
+const scanModal = ref(false);
+const scanEnabled = ref(false);
 const bulkMode = ref(false);
 const bulkSharedDescription = ref(false);
 const bulkSharedDirection = ref(true);
@@ -50,6 +57,11 @@ const trTemplateCount = ref<number>(0);
 const hasRecords = ref<boolean | null>(null);
 
 const activeTab = ref("transactions");
+const tabs = computed(() => [
+  { key: "transactions", label: "Transactions" },
+  { key: "transfers", label: "Transfers" },
+  ...(scanEnabled.value ? [{ key: "scans", label: "Scans" }] : []),
+]);
 
 const directionOptions = [
   { label: "Income", value: "income" },
@@ -101,6 +113,14 @@ async function getTrTemplateCount() {
   }
 }
 
+async function getScanSettings() {
+  try {
+    scanEnabled.value = (await settingsStore.getReceiptScanSettings()).enabled;
+  } catch (error) {
+    toastStore.errorResponseToast(error);
+  }
+}
+
 async function checkHasRecords() {
   try {
     const [txCount, trCount] = await Promise.all([
@@ -125,6 +145,17 @@ function manipulateDialog(modal: string, value: any) {
         return;
       }
       createModal.value = value;
+      break;
+    }
+    case "scanReceipt": {
+      if (!hasPermission("manage_data")) {
+        toastStore.createInfoToast(
+          "Access denied",
+          "You don't have permission to perform this action.",
+        );
+        return;
+      }
+      scanModal.value = value;
       break;
     }
     case "openTemplateView": {
@@ -169,6 +200,11 @@ async function handleEmit(emitType: any) {
       createModal.value = false;
       trRef.value?.refresh();
       await checkHasRecords();
+      break;
+    }
+    case "completeScanStart": {
+      scanModal.value = false;
+      activeTab.value = "scans";
       break;
     }
     case "refreshTemplateCount": {
@@ -272,6 +308,17 @@ async function handleEmit(emitType: any) {
   </Dialog>
 
   <Dialog
+    v-model:visible="scanModal"
+    class="rounded-dialog"
+    :breakpoints="{ '501px': '90vw' }"
+    :modal="true"
+    :style="{ width: '500px' }"
+    header="Scan receipt"
+  >
+    <ReceiptScanUpload @complete-start="handleEmit('completeScanStart')" />
+  </Dialog>
+
+  <Dialog
     v-model:visible="updateModal"
     position="right"
     class="rounded-dialog"
@@ -339,6 +386,16 @@ async function handleEmit(emitType: any) {
             </div>
           </Button>
           <Button
+            v-if="scanEnabled"
+            class="outline-button"
+            @click="manipulateDialog('scanReceipt', true)"
+          >
+            <div class="flex flex-row gap-2 items-center">
+              <i class="pi pi-camera" />
+              <span class="mobile-hide">Scan receipt</span>
+            </div>
+          </Button>
+          <Button
             class="main-button"
             @click="manipulateDialog('addTransaction', true)"
           >
@@ -353,22 +410,19 @@ async function handleEmit(emitType: any) {
       <ShowLoading v-if="hasRecords === null" :num-fields="5" />
 
       <EmptyState
-        v-else-if="!hasRecords"
+        v-else-if="!hasRecords && !scanEnabled"
         icon="pi pi-receipt"
         title="No transactions yet."
         description="Add your first transaction to start tracking your activity."
       />
 
-      <SegmentedTabs
-        v-else
-        v-model="activeTab"
-        :options="[
-          { key: 'transactions', label: 'Transactions' },
-          { key: 'transfers', label: 'Transfers' },
-        ]"
-      />
+      <SegmentedTabs v-else v-model="activeTab" :options="tabs" />
 
-      <Transition v-if="hasRecords" name="fade" mode="out-in">
+      <Transition
+        v-if="hasRecords || (hasRecords !== null && scanEnabled)"
+        name="fade"
+        mode="out-in"
+      >
         <div
           v-if="activeTab === 'transactions'"
           key="transactions"
@@ -383,6 +437,13 @@ async function handleEmit(emitType: any) {
               :columns="activeColumns"
               @row-click="(id) => manipulateDialog('updateTransaction', id)"
             />
+          </div>
+        </div>
+        <div v-else-if="activeTab === 'scans'" key="scans" class="w-full">
+          <div
+            class="flex flex-col w-full p-4 gap-4 rounded-2xl border border-line bg-card shadow-[var(--shadow-card)]"
+          >
+            <ReceiptScansPaginated @confirmed="checkHasRecords" />
           </div>
         </div>
         <div v-else key="transfers" class="w-full">
