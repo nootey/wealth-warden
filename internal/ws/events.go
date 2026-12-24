@@ -8,6 +8,7 @@ const (
 	TypeNotificationCreated = "notification.created"
 	TypeAssetPnLSynced      = "asset.pnl_synced"
 	TypeUserJobUpdated      = "user_job.updated"
+	TypeReceiptScanUpdated  = "receipt_scan.updated"
 )
 
 type Event struct {
@@ -27,4 +28,8 @@ type AssetPnLPayload struct {
 type UserJobPayload struct {
 	Kind  string `json:"kind"`
 	State string `json:"state"`
+}
+
+type ReceiptScanPayload struct {
+	ScanID int64 `json:"scan_id"`
 }

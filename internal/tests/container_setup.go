@@ -133,7 +133,8 @@ TRUNCATE TABLE
     ticker_price_history,
     rules,
     rule_conditions,
-    rule_actions
+    rule_actions,
+    receipt_scans
 RESTART IDENTITY CASCADE;
 `
 

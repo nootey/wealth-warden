@@ -30,6 +30,10 @@ type SettingsUser struct {
 	Timezone              string    `gorm:"column:timezone" json:"timezone"`
 	DefaultCurrency       string    `gorm:"column:default_currency" json:"default_currency"`
 	DefaultSheetSeparator string    `gorm:"column:default_sheet_separator" json:"default_sheet_separator"`
+	ReceiptScanEnabled    bool      `gorm:"column:receipt_scan_enabled" json:"receipt_scan_enabled"`
+	ReceiptScanAPIKey     *string   `gorm:"column:receipt_scan_api_key" json:"-"` // encrypted
+	ReceiptScanAccountID  *int64    `gorm:"column:receipt_scan_account_id" json:"-"`
+	ReceiptScanAutoConf   bool      `gorm:"column:receipt_scan_auto_confirm" json:"-"`
 	CreatedAt             time.Time `gorm:"column:created_at" json:"created_at"`
 	UpdatedAt             time.Time `gorm:"column:updated_at" json:"updated_at"`
 }
@@ -66,9 +70,29 @@ type PreferenceSettingsReq struct {
 	DefaultSheetSeparator string  `json:"default_sheet_separator"`
 }
 
+type ReceiptScanSettings struct {
+	Available   bool   `json:"available"` // the server has an encryption key
+	URLSet      bool   `json:"url_set"`
+	Enabled     bool   `json:"enabled"`
+	HasAPIKey   bool   `json:"has_api_key"`
+	AccountID   *int64 `json:"account_id"`
+	AutoConfirm bool   `json:"auto_confirm"`
+}
+
+type ReceiptScanSettingsReq struct {
+	Enabled     bool    `json:"enabled"`
+	APIKey      *string `json:"api_key" validate:"omitempty,max=500"` // nil keeps the saved key, an empty one removes it
+	AccountID   *int64  `json:"account_id"`
+	AutoConfirm bool    `json:"auto_confirm"`
+}
+
 type ReceiptScanProviderReq struct {
 	Provider ReceiptScanningProvider `json:"provider" validate:"required,oneof=invoicr"`
 	URL      string                  `json:"url" validate:"max=500"`
+}
+
+type ReceiptScanTestReq struct {
+	APIKey *string `json:"api_key" validate:"omitempty,max=500"` // nil tests the saved key
 }
 
 type CompleteSetupReq struct {

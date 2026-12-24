@@ -233,6 +233,74 @@ func (_c *MockSettingsServiceInterface_FetchGeneralSettings_Call) RunAndReturn(r
 	return _c
 }
 
+// FetchReceiptScanSettings provides a mock function for the type MockSettingsServiceInterface
+func (_mock *MockSettingsServiceInterface) FetchReceiptScanSettings(ctx context.Context, userID int64) (*models.ReceiptScanSettings, error) {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FetchReceiptScanSettings")
+	}
+
+	var r0 *models.ReceiptScanSettings
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64) (*models.ReceiptScanSettings, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64) *models.ReceiptScanSettings); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.ReceiptScanSettings)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockSettingsServiceInterface_FetchReceiptScanSettings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FetchReceiptScanSettings'
+type MockSettingsServiceInterface_FetchReceiptScanSettings_Call struct {
+	*mock.Call
+}
+
+// FetchReceiptScanSettings is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+func (_e *MockSettingsServiceInterface_Expecter) FetchReceiptScanSettings(ctx any, userID any) *MockSettingsServiceInterface_FetchReceiptScanSettings_Call {
+	return &MockSettingsServiceInterface_FetchReceiptScanSettings_Call{Call: _e.mock.On("FetchReceiptScanSettings", ctx, userID)}
+}
+
+func (_c *MockSettingsServiceInterface_FetchReceiptScanSettings_Call) Run(run func(ctx context.Context, userID int64)) *MockSettingsServiceInterface_FetchReceiptScanSettings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_FetchReceiptScanSettings_Call) Return(receiptScanSettings *models.ReceiptScanSettings, err error) *MockSettingsServiceInterface_FetchReceiptScanSettings_Call {
+	_c.Call.Return(receiptScanSettings, err)
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_FetchReceiptScanSettings_Call) RunAndReturn(run func(ctx context.Context, userID int64) (*models.ReceiptScanSettings, error)) *MockSettingsServiceInterface_FetchReceiptScanSettings_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // FetchUserSettings provides a mock function for the type MockSettingsServiceInterface
 func (_mock *MockSettingsServiceInterface) FetchUserSettings(ctx context.Context, userID int64) (*models.SettingsUser, error) {
 	ret := _mock.Called(ctx, userID)
@@ -297,6 +365,69 @@ func (_c *MockSettingsServiceInterface_FetchUserSettings_Call) Return(settingsUs
 }
 
 func (_c *MockSettingsServiceInterface_FetchUserSettings_Call) RunAndReturn(run func(ctx context.Context, userID int64) (*models.SettingsUser, error)) *MockSettingsServiceInterface_FetchUserSettings_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TestReceiptScanConnection provides a mock function for the type MockSettingsServiceInterface
+func (_mock *MockSettingsServiceInterface) TestReceiptScanConnection(ctx context.Context, userID int64, req models.ReceiptScanTestReq) error {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TestReceiptScanConnection")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, models.ReceiptScanTestReq) error); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockSettingsServiceInterface_TestReceiptScanConnection_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TestReceiptScanConnection'
+type MockSettingsServiceInterface_TestReceiptScanConnection_Call struct {
+	*mock.Call
+}
+
+// TestReceiptScanConnection is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - req models.ReceiptScanTestReq
+func (_e *MockSettingsServiceInterface_Expecter) TestReceiptScanConnection(ctx any, userID any, req any) *MockSettingsServiceInterface_TestReceiptScanConnection_Call {
+	return &MockSettingsServiceInterface_TestReceiptScanConnection_Call{Call: _e.mock.On("TestReceiptScanConnection", ctx, userID, req)}
+}
+
+func (_c *MockSettingsServiceInterface_TestReceiptScanConnection_Call) Run(run func(ctx context.Context, userID int64, req models.ReceiptScanTestReq)) *MockSettingsServiceInterface_TestReceiptScanConnection_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 models.ReceiptScanTestReq
+		if args[2] != nil {
+			arg2 = args[2].(models.ReceiptScanTestReq)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_TestReceiptScanConnection_Call) Return(err error) *MockSettingsServiceInterface_TestReceiptScanConnection_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_TestReceiptScanConnection_Call) RunAndReturn(run func(ctx context.Context, userID int64, req models.ReceiptScanTestReq) error) *MockSettingsServiceInterface_TestReceiptScanConnection_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -549,6 +680,69 @@ func (_c *MockSettingsServiceInterface_UpdateReceiptScanProvider_Call) Return(er
 }
 
 func (_c *MockSettingsServiceInterface_UpdateReceiptScanProvider_Call) RunAndReturn(run func(ctx context.Context, userID int64, req models.ReceiptScanProviderReq) error) *MockSettingsServiceInterface_UpdateReceiptScanProvider_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateReceiptScanSettings provides a mock function for the type MockSettingsServiceInterface
+func (_mock *MockSettingsServiceInterface) UpdateReceiptScanSettings(ctx context.Context, userID int64, req models.ReceiptScanSettingsReq) error {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateReceiptScanSettings")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, models.ReceiptScanSettingsReq) error); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockSettingsServiceInterface_UpdateReceiptScanSettings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateReceiptScanSettings'
+type MockSettingsServiceInterface_UpdateReceiptScanSettings_Call struct {
+	*mock.Call
+}
+
+// UpdateReceiptScanSettings is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - req models.ReceiptScanSettingsReq
+func (_e *MockSettingsServiceInterface_Expecter) UpdateReceiptScanSettings(ctx any, userID any, req any) *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call {
+	return &MockSettingsServiceInterface_UpdateReceiptScanSettings_Call{Call: _e.mock.On("UpdateReceiptScanSettings", ctx, userID, req)}
+}
+
+func (_c *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call) Run(run func(ctx context.Context, userID int64, req models.ReceiptScanSettingsReq)) *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 models.ReceiptScanSettingsReq
+		if args[2] != nil {
+			arg2 = args[2].(models.ReceiptScanSettingsReq)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call) Return(err error) *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call) RunAndReturn(run func(ctx context.Context, userID int64, req models.ReceiptScanSettingsReq) error) *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call {
 	_c.Call.Return(run)
 	return _c
 }

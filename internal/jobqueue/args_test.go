@@ -102,6 +102,8 @@ func TestPayloadContract(t *testing.T) {
 		DestinationAccount:           "Checking",
 	}, "UserID", "InternalSourceAccountID", "InternalDestinationAccountID", "SourceAccount", "DestinationAccount")
 
+	assertKeys(t, jobqueue.ReceiptScanArgs{ScanID: 1, UserID: 1, Attempt: "a"}, "ScanID", "UserID", "Attempt")
+
 	assertKeys(t, jobqueue.BackfillAssetCashFlowsArgs{})
 	assertKeys(t, jobqueue.CorrectFeeAccountingArgs{})
 }
@@ -164,6 +166,7 @@ func TestJobKinds(t *testing.T) {
 		{jobqueue.AssetPriceSyncArgs{}, jobqueue.TypeAssetPriceSync},
 		{jobqueue.MergeCategoriesArgs{}, jobqueue.TypeMergeCategories},
 		{jobqueue.MergeAccountsArgs{}, jobqueue.TypeMergeAccounts},
+		{jobqueue.ReceiptScanArgs{}, jobqueue.TypeReceiptScan},
 	}
 	for _, tc := range cases {
 		if got := tc.args.Kind(); got != tc.want {

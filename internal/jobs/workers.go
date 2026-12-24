@@ -62,6 +62,9 @@ func RegisterWorkers(workers *river.Workers, c *bootstrap.ServiceContainer, logg
 			return river.AddWorkerSafely(workers, NewApplyRulesWorker(logger.Named("apply_rules"), c.RulesService))
 		},
 		func() error {
+			return river.AddWorkerSafely(workers, NewReceiptScanWorker(logger.Named("receipt_scan"), c.ReceiptScanService))
+		},
+		func() error {
 			return river.AddWorkerSafely(workers, NewMergeAccountsWorker(logger.Named("account_merge"), c.AccountService))
 		},
 		func() error {
