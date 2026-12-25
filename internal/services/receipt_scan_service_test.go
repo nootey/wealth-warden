@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,6 +31,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
 const scanUserID = int64(1)
@@ -83,7 +85,7 @@ func (s *ReceiptScanServiceTestSuite) SetupTest() {
 func (s *ReceiptScanServiceTestSuite) saveSettings(autoConfirm bool) {
 	key := tests.FakeInvoicrKey
 	s.Require().NoError(s.TC.App.SettingsService.UpdateReceiptScanSettings(s.Ctx, scanUserID, models.ReceiptScanSettingsReq{
-		Enabled: true, APIKey: &key, AccountID: &s.accountID, AutoConfirm: autoConfirm,
+		Enabled: true, APIKey: &key, AccountID: &s.accountID, AutoConfirm: autoConfirm, RetentionDays: 14,
 	}))
 }
 
@@ -614,6 +616,70 @@ func (s *ReceiptScanServiceTestSuite) TestRejectAndRetry() {
 	s.Equal(models.ReceiptScanQueued, s.scan(scan.ID).Status)
 	s.Positive(s.step(retried))
 	s.Equal(2, s.invoicr.Jobs())
+}
+
+func (s *ReceiptScanServiceTestSuite) TestCleanUp() {
+	s.saveSettings(false)
+	service := s.TC.App.ReceiptScanService
+	age := func(scan models.ReceiptScan, days int) {
+		// The trigger would set updated_at to now.
+		s.Require().NoError(s.TC.DB.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Exec(`SET LOCAL session_replication_role = replica`).Error; err != nil {
+				return err
+			}
+			return tx.Exec(`UPDATE receipt_scans SET updated_at = NOW() - make_interval(days => ?),
+				confirmed_at = CASE WHEN confirmed_at IS NULL THEN NULL ELSE NOW() - make_interval(days => ?) END
+				WHERE id = ?`, days, days, scan.ID).Error
+		}))
+	}
+	photo := func(scan models.ReceiptScan) string {
+		return filepath.Join(utils.ReceiptScanDir(scanUserID), scan.PhotoName)
+	}
+	exists := func(scan models.ReceiptScan) bool {
+		var count int64
+		s.Require().NoError(s.TC.DB.Model(&models.ReceiptScan{}).Where("id = ?", scan.ID).Count(&count).Error)
+		return count == 1
+	}
+
+	confirmed := s.read()
+	s.confirm(confirmed, s.confirmReq("Spar Center", "12.34", &s.groceries))
+	rejected, recent, waiting, failed := s.read(), s.read(), s.read(), s.start()
+	s.Require().NoError(service.RejectReceiptScan(s.Ctx, scanUserID, rejected.ID))
+	s.Require().NoError(service.RejectReceiptScan(s.Ctx, scanUserID, recent.ID))
+	s.Require().NoError(service.FailReceiptScan(s.Ctx, scanUserID, failed.ID, failed.IdempotencyKey))
+	for _, scan := range []models.ReceiptScan{confirmed, rejected, waiting, failed} {
+		age(scan, 15)
+	}
+	age(recent, 13)
+
+	setDays := func(days int) {
+		s.Require().NoError(s.TC.DB.Exec(`UPDATE settings_user SET receipt_scan_retention_days = ? WHERE user_id = ?`, days, scanUserID).Error)
+	}
+	setDays(0)
+	cleaned, err := service.CleanUpReceiptScans(s.Ctx)
+	s.Require().NoError(err)
+	s.Zero(cleaned, "0 keeps everything")
+
+	setDays(14)
+	cleaned, err = service.CleanUpReceiptScans(s.Ctx)
+	s.Require().NoError(err)
+	s.Equal(3, cleaned)
+
+	s.NotNil(s.scan(confirmed.ID).PhotoRemovedAt)
+	s.NoFileExists(photo(confirmed))
+	for _, scan := range []models.ReceiptScan{rejected, failed} {
+		s.False(exists(scan))
+		s.NoFileExists(photo(scan))
+	}
+	for _, scan := range []models.ReceiptScan{recent, waiting} {
+		s.True(exists(scan))
+		s.FileExists(photo(scan))
+	}
+	s.Equal(s.groceries.ID, *s.read().CategoryID, "the shop category survives the cleanup")
+
+	cleaned, err = service.CleanUpReceiptScans(s.Ctx)
+	s.Require().NoError(err)
+	s.Zero(cleaned, "a second run finds nothing")
 }
 
 func (s *ReceiptScanServiceTestSuite) TestSettingsNeverReturnTheKey() {

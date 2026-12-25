@@ -16,6 +16,7 @@ func TestPeriodicSpecs_ImmediateJobsMapToRunOnStart(t *testing.T) {
 		"balance_backfill",
 		"recurring_transactions",
 		"asset_price_sync",
+		"receipt_cleanup",
 	}
 
 	none := periodicSpecs(config.SchedulerConfig{})

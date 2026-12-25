@@ -167,6 +167,7 @@ func TestJobKinds(t *testing.T) {
 		{jobqueue.MergeCategoriesArgs{}, jobqueue.TypeMergeCategories},
 		{jobqueue.MergeAccountsArgs{}, jobqueue.TypeMergeAccounts},
 		{jobqueue.ReceiptScanArgs{}, jobqueue.TypeReceiptScan},
+		{jobqueue.ReceiptCleanupArgs{}, jobqueue.TypeReceiptCleanup},
 	}
 	for _, tc := range cases {
 		if got := tc.args.Kind(); got != tc.want {

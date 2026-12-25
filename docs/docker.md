@@ -128,6 +128,8 @@ On Linux, a container cannot reach a port that is published on `127.0.0.1`. Publ
 
 The photos are in the `receipt_scans` volume. A database backup does not contain them.
 
+A nightly job deletes the photos of confirmed scans, and all rejected and failed scans, after 14 days. Each user can change the period in Settings > Receipt scanning; 0 keeps everything.
+
 ## Deploy without the source code
 
 A host that only runs the published images needs these files from the repository, in one folder:

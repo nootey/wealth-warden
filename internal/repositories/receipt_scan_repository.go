@@ -27,6 +27,8 @@ type ReceiptScanRepositoryInterface interface {
 	FindItemCategoryIDs(ctx context.Context, tx *gorm.DB, userID int64, shopKey string, nameKeys []string) (map[string]int64, error)
 	ReceiptConfirmedBefore(ctx context.Context, tx *gorm.DB, userID int64, day string, amount decimal.Decimal) (bool, error)
 	ExpenseExists(ctx context.Context, tx *gorm.DB, userID int64, day time.Time, amount decimal.Decimal) (bool, error)
+	FindExpiredReceiptScans(ctx context.Context, tx *gorm.DB) ([]models.ReceiptScan, error)
+	DeleteReceiptScan(ctx context.Context, tx *gorm.DB, record models.ReceiptScan) (bool, error)
 }
 
 type ReceiptScanRepository struct {
@@ -279,4 +281,40 @@ func (r *ReceiptScanRepository) ExpenseExists(ctx context.Context, tx *gorm.DB, 
         )
     `, userID, amount, day.Format("2006-01-02")).Scan(&exists).Error
 	return exists, err
+}
+
+// FindExpiredReceiptScans skips scans that still need the photo and users who keep their photos.
+func (r *ReceiptScanRepository) FindExpiredReceiptScans(ctx context.Context, tx *gorm.DB) ([]models.ReceiptScan, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var records []models.ReceiptScan
+	err := db.Raw(`
+        SELECT rs.id, rs.user_id, rs.status, rs.photo_name, rs.idempotency_key
+        FROM receipt_scans rs
+        INNER JOIN settings_user su ON su.user_id = rs.user_id
+        WHERE su.receipt_scan_retention_days > 0
+          AND rs.photo_removed_at IS NULL
+          AND rs.status IN ('confirmed', 'rejected', 'failed')
+          AND COALESCE(rs.confirmed_at, rs.updated_at) < NOW() - make_interval(days => su.receipt_scan_retention_days)
+        ORDER BY rs.id
+    `).Scan(&records).Error
+	return records, err
+}
+
+// DeleteReceiptScan reports false if the scan has changed since the record was read.
+func (r *ReceiptScanRepository) DeleteReceiptScan(ctx context.Context, tx *gorm.DB, record models.ReceiptScan) (bool, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	res := db.
+		Where("id = ? AND user_id = ? AND idempotency_key = ? AND status = ?", record.ID, record.UserID, record.IdempotencyKey, record.Status).
+		Delete(&models.ReceiptScan{})
+	return res.RowsAffected > 0, res.Error
 }

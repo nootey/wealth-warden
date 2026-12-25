@@ -218,6 +218,7 @@ async function loadScan() {
 }
 
 async function loadPhoto() {
+  if (!scan.value || scan.value.photo_removed_at) return;
   try {
     photoUrl.value = URL.createObjectURL(
       await scanStore.getPhoto(props.scanId),
@@ -293,7 +294,12 @@ async function confirmScan() {
           class="w-full max-h-[60vh] object-contain"
         />
       </a>
-      <div v-else class="rounded-xl border border-line bg-sunken h-40" />
+      <div
+        v-else
+        class="flex items-center justify-center rounded-xl border border-line bg-sunken h-40 text-sm text-muted"
+      >
+        <span v-if="scan.photo_removed_at">Photo removed</span>
+      </div>
 
       <BaseForm
         class="flex flex-col gap-4"
