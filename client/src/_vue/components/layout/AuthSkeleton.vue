@@ -31,7 +31,7 @@
               "
             >
               <img
-                src="../../../assets/images/logo.png"
+                src="../../../assets/images/logo.svg"
                 alt="Wealth Warden"
                 class="w-12 brightness-0"
               />

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1972 1744">
+    <defs>
+        <linearGradient id="strokes" gradientUnits="userSpaceOnUse" x1="0" y1="175" x2="0" y2="926">
+            <stop offset="0.126" stop-color="#35deed" />
+            <stop offset="1" stop-color="#038cd0" />
+        </linearGradient>
+        <linearGradient id="legs" gradientUnits="userSpaceOnUse" x1="0" y1="1050" x2="0" y2="1553">
+            <stop offset="0" stop-color="#1482d6" />
+            <stop offset="1" stop-color="#7d63f5" />
+        </linearGradient>
+        <linearGradient id="upper" gradientUnits="userSpaceOnUse" x1="0" y1="395" x2="0" y2="1090">
+            <stop offset="0.0647" stop-color="#0a7bd3" />
+            <stop offset="0.537" stop-color="#845ff8" />
+            <stop offset="1" stop-color="#34ffec" />
+        </linearGradient>
+        <linearGradient id="lower" gradientUnits="userSpaceOnUse" x1="0" y1="470" x2="0" y2="1227">
+            <stop offset="0.0396" stop-color="#7a72f2" />
+            <stop offset="0.443" stop-color="#35e2ef" />
+            <stop offset="1" stop-color="#0089cf" />
+        </linearGradient>
+    </defs>
+    <path fill="url(#strokes)" d="M194 175h21c140 0 258 112 288 260l88 435c-100-28-192-69-274-124ZM880 175c134 3 248 104 284 245l114 484q-94 17-196 22l-89-344-89 342q-102-6-196-25ZM1789 175h-21c-140 0-255 112-285 260l-92 444c100-27 192-68 274-122Z" />
+    <path fill="url(#legs)" d="M360 940l130 613h30c135 0 247-102 283-243l78-310ZM1104 1000l139 553h22c135 0 250-110 283-253l78-360Z" />
+    <path fill="url(#lower)" d="M50 395Q43 432 43 470A949 757 0 0 0 1941 470Q1941 432 1935 395C1872 801 1450 979 1000 979C584 979 108 801 50 395Z" />
+    <path fill="url(#upper)" d="M50 395Q43 432 43 470A949 620 0 0 0 1941 470Q1941 432 1935 395C1872 801 1450 979 1000 979C584 979 108 801 50 395Z" />
+</svg>
