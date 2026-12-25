@@ -167,7 +167,7 @@ function handleMenuClick(item: ActionItem) {
           class="size-9 shrink-0 rounded-xl grid place-items-center shadow-sm logo-mark"
         >
           <img
-            src="./assets/images/logo.png"
+            src="./assets/images/logo.svg"
             alt="Wealth Warden"
             class="w-5 brightness-0 invert"
           />
@@ -311,7 +311,7 @@ function handleMenuClick(item: ActionItem) {
       <router-link to="/" class="flex items-center gap-2 no-underline">
         <span class="size-8 rounded-lg grid place-items-center logo-mark">
           <img
-            src="./assets/images/logo.png"
+            src="./assets/images/logo.svg"
             alt="Wealth Warden"
             class="w-4 brightness-0 invert"
           />
