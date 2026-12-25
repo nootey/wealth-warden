@@ -226,3 +226,7 @@ type ReceiptScanArgs struct {
 }
 
 func (ReceiptScanArgs) Kind() string { return TypeReceiptScan }
+
+type ReceiptCleanupArgs struct{}
+
+func (ReceiptCleanupArgs) Kind() string { return TypeReceiptCleanup }

@@ -35,6 +35,7 @@ export interface ReceiptScan {
   category_id: number | null;
   transaction_id: number | null;
   auto_confirmed: boolean;
+  photo_removed_at: string | null;
   created_at: string;
   items?: ReceiptScanItem[];
 }

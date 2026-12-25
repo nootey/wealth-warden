@@ -860,6 +860,58 @@ func (s *ReceiptScanService) deleteRemote(ctx context.Context, scan models.Recei
 	return client.Delete(ctx, *scan.InvoicrJobID)
 }
 
+// CleanUpReceiptScans keeps the confirmed rows: the remembered categories and the duplicate check read them.
+func (s *ReceiptScanService) CleanUpReceiptScans(ctx context.Context) (int, error) {
+	scans, err := s.repo.FindExpiredReceiptScans(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+
+	cleaned := 0
+	var failures []error
+	for _, scan := range scans {
+		if err := ctx.Err(); err != nil {
+			return cleaned, errors.Join(append(failures, err)...)
+		}
+		removed, err := s.cleanUp(ctx, scan)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("receipt scan %d: %w", scan.ID, err))
+			continue
+		}
+		if removed {
+			cleaned++
+		}
+	}
+	return cleaned, errors.Join(failures...)
+}
+
+// The file goes before the commit: if either fails, the row stays and the next run finds it again.
+func (s *ReceiptScanService) cleanUp(ctx context.Context, scan models.ReceiptScan) (bool, error) {
+	tx, err := s.repo.BeginTx(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+
+	var updated bool
+	if scan.Status == models.ReceiptScanConfirmed {
+		updated, err = s.repo.UpdateReceiptScan(ctx, tx, scan, []models.ReceiptScanStatus{models.ReceiptScanConfirmed}, map[string]any{
+			"photo_removed_at": time.Now().UTC(),
+		})
+	} else {
+		updated, err = s.repo.DeleteReceiptScan(ctx, tx, scan)
+	}
+	if err != nil || !updated {
+		return false, err
+	}
+
+	err = utils.RemoveFileInRoot(utils.ReceiptScanDir(scan.UserID), scan.PhotoName)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	return true, tx.Commit().Error
+}
+
 func (s *ReceiptScanService) requireEnabled(ctx context.Context, userID int64) error {
 	settings, err := s.settingsRepo.FetchUserSettings(ctx, nil, userID)
 	if err != nil {

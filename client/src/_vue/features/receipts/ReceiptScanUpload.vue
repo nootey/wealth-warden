@@ -86,7 +86,7 @@ async function startScan() {
       @change="onCamera"
     />
     <Button
-      class="outline-button md:hidden!"
+      class="outline-button hidden! pointer-coarse:inline-flex!"
       :disabled="submitting"
       @click="cameraRef?.click()"
     >

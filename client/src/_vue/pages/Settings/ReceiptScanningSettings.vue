@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRegle } from "@regle/core";
-import { maxLength, requiredIf, withMessage } from "@regle/rules";
+import {
+  between,
+  integer,
+  maxLength,
+  required,
+  requiredIf,
+  withMessage,
+} from "@regle/rules";
 import { usePermissions } from "../../../utils/use_permissions.ts";
 import { useAccountStore } from "../../../services/stores/account_store.ts";
 import { useSettingsStore } from "../../../services/stores/settings_store.ts";
@@ -41,6 +48,7 @@ const record = ref({
   api_key: "",
   account_id: null as number | null,
   auto_confirm: false,
+  retention_days: 14 as number | null,
 });
 const { r$ } = useRegle(record, {
   enabled: {},
@@ -52,6 +60,7 @@ const { r$ } = useRegle(record, {
   },
   account_id: { required: requiredIf(() => record.value.auto_confirm) },
   auto_confirm: {},
+  retention_days: { required, integer, between: between(0, 3650) },
 });
 
 onMounted(async () => {
@@ -77,6 +86,7 @@ async function loadSettings() {
       account_id:
         accounts.value.find((a) => a.id === loaded.account_id)?.id ?? null,
       auto_confirm: loaded.auto_confirm,
+      retention_days: loaded.retention_days,
     };
     settings.value = loaded;
     r$.$reset();
@@ -284,6 +294,25 @@ async function testConnection() {
             without doubt, the currency matches the default account, you have
             confirmed the shop and its items before, and no expense has the same
             amount and date.
+          </span>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <ValidationError is-required :message="r$.retention_days.$errors[0]">
+            <label>Keep receipt photos (days)</label>
+          </ValidationError>
+          <InputNumber
+            v-model="record.retention_days"
+            size="small"
+            fluid
+            :min="0"
+            :max="3650"
+            :use-grouping="false"
+          />
+          <span class="text-sm text-muted">
+            Older photos are deleted every night, together with rejected and
+            failed scans. Transactions and confirmed scans stay. Enter 0 to keep
+            everything.
           </span>
         </div>
 

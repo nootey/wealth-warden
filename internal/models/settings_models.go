@@ -30,6 +30,7 @@ type SettingsUser struct {
 	ReceiptScanAPIKey     *string   `gorm:"column:receipt_scan_api_key" json:"-"` // encrypted
 	ReceiptScanAccountID  *int64    `gorm:"column:receipt_scan_account_id" json:"-"`
 	ReceiptScanAutoConf   bool      `gorm:"column:receipt_scan_auto_confirm" json:"-"`
+	ReceiptScanRetention  int       `gorm:"column:receipt_scan_retention_days;default:14" json:"-"` // 0 keeps the photos
 	CreatedAt             time.Time `gorm:"column:created_at" json:"created_at"`
 	UpdatedAt             time.Time `gorm:"column:updated_at" json:"updated_at"`
 }
@@ -60,19 +61,21 @@ type PreferenceSettingsReq struct {
 }
 
 type ReceiptScanSettings struct {
-	Available   bool   `json:"available"` // the server has an encryption key
-	URLSet      bool   `json:"url_set"`
-	Enabled     bool   `json:"enabled"`
-	HasAPIKey   bool   `json:"has_api_key"`
-	AccountID   *int64 `json:"account_id"`
-	AutoConfirm bool   `json:"auto_confirm"`
+	Available     bool   `json:"available"` // the server has an encryption key
+	URLSet        bool   `json:"url_set"`
+	Enabled       bool   `json:"enabled"`
+	HasAPIKey     bool   `json:"has_api_key"`
+	AccountID     *int64 `json:"account_id"`
+	AutoConfirm   bool   `json:"auto_confirm"`
+	RetentionDays int    `json:"retention_days"`
 }
 
 type ReceiptScanSettingsReq struct {
-	Enabled     bool    `json:"enabled"`
-	APIKey      *string `json:"api_key" validate:"omitempty,max=500"` // nil keeps the saved key, an empty one removes it
-	AccountID   *int64  `json:"account_id"`
-	AutoConfirm bool    `json:"auto_confirm"`
+	Enabled       bool    `json:"enabled"`
+	APIKey        *string `json:"api_key" validate:"omitempty,max=500"` // nil keeps the saved key, an empty one removes it
+	AccountID     *int64  `json:"account_id"`
+	AutoConfirm   bool    `json:"auto_confirm"`
+	RetentionDays int     `json:"retention_days" validate:"min=0,max=3650"` // 0 keeps the photos
 }
 
 type ReceiptScanURLReq struct {

@@ -345,12 +345,13 @@ func (s *SettingsService) FetchReceiptScanSettings(ctx context.Context, userID i
 		return nil, err
 	}
 	return &models.ReceiptScanSettings{
-		Available:   s.cfg.EncryptionKey != "",
-		URLSet:      general.InvoicrURL != nil,
-		Enabled:     settings.ReceiptScanEnabled,
-		HasAPIKey:   settings.ReceiptScanAPIKey != nil,
-		AccountID:   settings.ReceiptScanAccountID,
-		AutoConfirm: settings.ReceiptScanAutoConf,
+		Available:     s.cfg.EncryptionKey != "",
+		URLSet:        general.InvoicrURL != nil,
+		Enabled:       settings.ReceiptScanEnabled,
+		HasAPIKey:     settings.ReceiptScanAPIKey != nil,
+		AccountID:     settings.ReceiptScanAccountID,
+		AutoConfirm:   settings.ReceiptScanAutoConf,
+		RetentionDays: settings.ReceiptScanRetention,
 	}, nil
 }
 
@@ -369,6 +370,7 @@ func (s *SettingsService) UpdateReceiptScanSettings(ctx context.Context, userID 
 		ReceiptScanAPIKey:    existing.ReceiptScanAPIKey,
 		ReceiptScanAccountID: req.AccountID,
 		ReceiptScanAutoConf:  req.AutoConfirm,
+		ReceiptScanRetention: req.RetentionDays,
 	}
 	if req.APIKey != nil {
 		record.ReceiptScanAPIKey = nil
@@ -417,6 +419,7 @@ func (s *SettingsService) UpdateReceiptScanSettings(ctx context.Context, userID 
 	utils.CompareChanges(strconv.FormatBool(existing.ReceiptScanEnabled), strconv.FormatBool(req.Enabled), changes, "receipt_scan_enabled")
 	utils.CompareChanges(strconv.FormatBool(existing.ReceiptScanAutoConf), strconv.FormatBool(req.AutoConfirm), changes, "receipt_scan_auto_confirm")
 	utils.CompareChanges(accountID(existing.ReceiptScanAccountID), accountID(req.AccountID), changes, "receipt_scan_account_id")
+	utils.CompareChanges(strconv.Itoa(existing.ReceiptScanRetention), strconv.Itoa(req.RetentionDays), changes, "receipt_scan_retention_days")
 	if req.APIKey != nil {
 		// Only the fact that it changed, never the key.
 		utils.CompareChanges("", "changed", changes, "receipt_scan_api_key")

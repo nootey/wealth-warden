@@ -40,6 +40,7 @@ type ReceiptScan struct {
 	TransactionID  *int64            `json:"transaction_id"`
 	AutoConfirmed  bool              `json:"auto_confirmed"`
 	ConfirmedAt    *time.Time        `json:"confirmed_at"`
+	PhotoRemovedAt *time.Time        `json:"photo_removed_at"`
 	CreatedAt      time.Time         `json:"created_at"`
 	UpdatedAt      time.Time         `json:"updated_at"`
 

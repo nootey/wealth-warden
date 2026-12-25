@@ -23,6 +23,7 @@ export type ReceiptScanSettings = {
   has_api_key: boolean;
   account_id: number | null;
   auto_confirm: boolean;
+  retention_days: number;
 };
 
 export type GeneralSettings = {

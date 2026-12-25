@@ -130,11 +130,12 @@ func (r *SettingsRepository) UpdateReceiptScanSettings(ctx context.Context, tx *
 	res := db.Model(&models.SettingsUser{}).
 		Where("user_id = ?", userID).
 		Updates(map[string]any{
-			"receipt_scan_enabled":      record.ReceiptScanEnabled,
-			"receipt_scan_api_key":      record.ReceiptScanAPIKey,
-			"receipt_scan_account_id":   record.ReceiptScanAccountID,
-			"receipt_scan_auto_confirm": record.ReceiptScanAutoConf,
-			"updated_at":                time.Now().UTC(),
+			"receipt_scan_enabled":        record.ReceiptScanEnabled,
+			"receipt_scan_api_key":        record.ReceiptScanAPIKey,
+			"receipt_scan_account_id":     record.ReceiptScanAccountID,
+			"receipt_scan_auto_confirm":   record.ReceiptScanAutoConf,
+			"receipt_scan_retention_days": record.ReceiptScanRetention,
+			"updated_at":                  time.Now().UTC(),
 		})
 	if res.Error != nil {
 		return res.Error
