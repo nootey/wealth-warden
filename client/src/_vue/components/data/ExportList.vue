@@ -73,7 +73,7 @@ async function downloadExport(id: number) {
 }
 
 async function deleteRecord(id: number) {
-  if (!hasPermission("delete_export")) {
+  if (!hasPermission("delete_exports")) {
     toastStore.createInfoToast(
       "Access denied",
       "You don't have permission to perform this action.",
@@ -122,7 +122,7 @@ async function deleteRecord(id: number) {
               @click="downloadExport(data?.id)"
             />
             <i
-              v-if="hasPermission('manage_data')"
+              v-if="hasPermission('delete_exports')"
               class="pi pi-trash hover-icon"
               style="font-size: 0.875rem; color: var(--p-red-300)"
               @click="deleteConfirmation(data?.id, data?.name)"
