@@ -89,7 +89,8 @@ func (s *ServiceIntegrationSuite) SetupSuite() {
 	err = goose.Up(sqlDB, migrationsPath)
 	s.Require().NoError(err, "migrations failed")
 
-	// Load test config
+	// Load test config. The seed password has no default
+	s.T().Setenv("SEED_SUPER_ADMIN_PASSWORD", "password")
 	cfg, err := config.LoadConfig()
 	if err != nil {
 		panic(err)

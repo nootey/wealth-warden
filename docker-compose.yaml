@@ -37,9 +37,20 @@ services:
     networks:
       - app_network
 
+  # The app runs as uid 1000. Docker creates ./logs as root, and older versions wrote it as root
+  logs-owner:
+    image: nootey/wealth-warden:latest
+    user: root
+    entrypoint: [ "chown", "-R", "1000:1000", "/app/logs" ]
+    volumes:
+      - ./logs:/app/logs
+    network_mode: none
+
   migrate:
     image: nootey/wealth-warden:latest
     depends_on:
+      logs-owner:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
     env_file: .env

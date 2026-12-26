@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"time"
 	"wealth-warden/internal/config"
 
@@ -24,9 +25,16 @@ func ConnectToPostgres(ctx context.Context, cfg *config.Config, zapLogger *zap.L
 	return ConnectToDatabase(ctx, cfg, cfg.Database.DBName, zapLogger)
 }
 
+var dsnEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+
+// buildDSN quotes each value, so a space, quote or backslash in a password stays part of it.
 func buildDSN(cfg *config.Config, targetDB string) string {
-	return fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%d sslmode=disable TimeZone=UTC",
-		cfg.Database.Host, cfg.Database.User, cfg.Database.Password, targetDB, cfg.Database.Port)
+	return fmt.Sprintf("host='%s' user='%s' password='%s' dbname='%s' port=%d sslmode=disable TimeZone=UTC",
+		dsnEscaper.Replace(cfg.Database.Host),
+		dsnEscaper.Replace(cfg.Database.User),
+		dsnEscaper.Replace(cfg.Database.Password),
+		dsnEscaper.Replace(targetDB),
+		cfg.Database.Port)
 }
 
 func ConnectToDatabase(ctx context.Context, cfg *config.Config, targetDB string, zapLogger *zap.Logger) (*gorm.DB, error) {

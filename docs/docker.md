@@ -48,6 +48,19 @@ To build from source instead, add `build=1`, for example `make docker-up build=1
 The `migrate` service runs `migrate up` before the API starts.
 Each start applies new migrations, so the first start also creates the schema.
 
+### Log folder
+
+The app runs as a user with the fixed id `1000`, not as root. It writes its log to the `logs/` folder on the host.
+The `logs-owner` service gives that folder to user `1000` before each start, also when an older version wrote it as root.
+
+If you keep your own `docker-compose.yaml` from an older version, add the `logs-owner` service, or run this once in the folder of `docker-compose.yaml` before you update:
+
+```sh
+sudo chown -R 1000:1000 logs
+```
+
+Without it, the `migrate` service stops with `permission denied` and the API does not start. The older version can still write to the folder after this step.
+
 ## Run the stack
 
 `docker-compose.yaml` holds the app and the observability stack (Prometheus, Tempo, Loki, Alloy and Grafana).
@@ -122,7 +135,6 @@ A host that only runs the published images needs these files from the repository
 - `docker-compose.yaml`
 - `.env`
 - `config/docker/` (Prometheus rules, Tempo, Loki, Alloy and Grafana)
-- an empty `logs/` folder
 
 Start or update the stack from that folder:
 
@@ -162,6 +174,8 @@ make docker-seed-bulk users=1000            # bulk seed with N users
 ```
 
 Seed credentials come from the `SEED_*` values in `.env` (see `.env.example`).
+Set `SEED_SUPER_ADMIN_PASSWORD` before the first seed. Without it, the seed stops and creates nothing. Release mode does not accept `password`.
+If the admin already exists, the seed does not need the value.
 
 ## Observability
 

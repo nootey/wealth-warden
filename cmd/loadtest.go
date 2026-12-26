@@ -158,6 +158,7 @@ var loadtestCmd = &cobra.Command{
 
 		// Pinned, not read from the dev config, so every run seeds the same data.
 		// Domain and password match the k6 script defaults.
+		cfg.Seed.SuperAdminPassword = loadtestPassword
 		cfg.Seed.Bulk = config.BulkSeedConfig{
 			Users:       users,
 			Years:       2,
