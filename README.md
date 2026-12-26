@@ -1,7 +1,12 @@
+<div align="center">
+
 # Wealth Warden
 
-An open-source personal finance tracker focused on simplicity and usability.                                                                                                                                                                                                                                        
-Built as a self-hosted alternative, for people who want full control over their financial data.
+**See where your money goes and what you are worth. All on your own server.**
+
+[Quick start](#quick-start) · [Features](#features) · [Docker guide](docs/docker.md) · [Local development](#local-development)
+
+</div>
 
 ![Dashboard](docs/images/dash.png)
 
@@ -16,34 +21,35 @@ Built as a self-hosted alternative, for people who want full control over their 
   </tr>
 </table>
 
-## About
+## Why Wealth Warden
 
-Wealth Warden started as a personal Excel spreadsheet for tracking finances.
-After years of manual updates and growing complexity, it evolved into a web application that maintains the simplicity of spreadsheet-based tracking,
-while adding the power of automation and visualization.
+It started as my personal Excel spreadsheet. After years of manual updates, the sheet became too complex to maintain. Wealth Warden keeps the simple, spreadsheet-like way of tracking, and adds automation and charts.
 
 ## Features
 
-- **Transaction tracking** - income, expenses, and transfers across multiple accounts
-- **Savings goals** - set targets with monthly allocations and automatic funding
-- **Investment tracking** - stocks, ETFs, and crypto with live price sync
-- **Analytics** - yearly cash flow, category breakdowns, and net worth over time
-- **Automation** - recurring transaction templates on configurable schedules
-- **Multi-currency** - per-user default currency with exchange rate caching
-- **Notifications** - in-app alerts for automated job results and price movements
+- **Every account in one place.** Track income, expenses and transfers across all your accounts.
+- **Goals that fund themselves.** Set a target and a monthly amount, and the app moves the money for you.
+- **Live investment prices.** Follow stocks, ETFs and crypto, with prices that sync automatically.
+- **Your year at a glance.** See cash flow, categories and net worth over time, and get a Year in Review.
+- **Less typing.** Save recurring transactions as templates and run them on a schedule.
+- **Your currency.** Pick a default currency per user. Exchange rates are cached.
+- **Know what happened.** Get in-app alerts for automated jobs and price moves.
 
-## Hosting
+## Quick start
 
-The app is already working and can currently only be self-hosted with [Docker](./docs/docker.md).
+You need Docker and make.
 
-## Notes
+```sh
+git clone https://github.com/nootey/wealth-warden.git
+cd wealth-warden
+cp .env.example .env    # change the default passwords
+make docker-up
+make docker-seed        # first start only: creates the admin user
+```
 
-This project is still in development, there are things I want to implement that are currently on hold.
-Since the app is data heavy, some performance issues may arise.
+Open http://localhost:5000 and sign in with the `SEED_SUPER_ADMIN_*` values from `.env`.
 
-There are also some features that are implemented half way, those being:
-  - **Currencies**: Default currency is configurable per user. Exchange rates are fetched and cached for multi-currency investment accounts. Full multi-currency support across all accounts is not supported.
-  - **Permissions**: Limited support
+See the [Docker guide](docs/docker.md) for updates, HTTPS and a reverse proxy.
 
 ## Local development
 
@@ -73,3 +79,20 @@ cd client && pnpm install && pnpm run dev
 See [docs/database.md](./docs/database.md) for migrations and seeders.
 
 By default, the app will be available at http://localhost:5000
+
+## Current limits
+
+- **Currencies:** multi-currency works for investment accounts only.
+- **Permissions:** support is limited.
+- **Speed:** large amounts of data can be slow.
+
+## Documentation
+
+- [Docker](docs/docker.md): setup, updates, reverse proxy and observability
+- [Database](docs/database.md): migrations and seeders
+- [Load tests](docs/k6.md): k6 scripts
+- [Mutation tests](docs/mutation-testing.md): how to run them
+
+## License
+
+[MIT](LICENSE)
