@@ -51,15 +51,7 @@ Each start applies new migrations, so the first start also creates the schema.
 ### Log folder
 
 The app runs as a user with the fixed id `1000`, not as root. It writes its log to the `logs/` folder on the host.
-The `logs-owner` service gives that folder to user `1000` before each start, also when an older version wrote it as root.
-
-If you keep your own `docker-compose.yaml` from an older version, add the `logs-owner` service, or run this once in the folder of `docker-compose.yaml` before you update:
-
-```sh
-sudo chown -R 1000:1000 logs
-```
-
-Without it, the `migrate` service stops with `permission denied` and the API does not start. The older version can still write to the folder after this step.
+The `logs-owner` service gives that folder to user `1000` before each start.
 
 ## Run the stack
 

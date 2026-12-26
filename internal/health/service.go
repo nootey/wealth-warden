@@ -16,7 +16,7 @@ import (
 
 const (
 	checkInterval = 10 * time.Second
-	checkTimeout  = 3 * time.Second
+	checkTimeout  = 10 * time.Second
 )
 
 var errCheckRunning = errors.New("the previous check still runs")
