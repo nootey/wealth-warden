@@ -11,7 +11,7 @@
     "lint": "eslint . --fix",
     "lint:check": "eslint .",
     "test": "vitest run",
-    "type-check": "vue-tsc --noEmit",
+    "type-check": "vue-tsc -b",
     "format": "prettier --write ."
   },
   "dependencies": {
