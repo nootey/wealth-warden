@@ -127,13 +127,13 @@ func (h *AuthHandler) SignUp(c *gin.Context) {
 		return
 	}
 
-	if err := h.v.ValidateStruct(form); err != nil {
-		_ = c.Error(apperr.Wrap(apperr.Validation, err.Error(), err))
+	if err := utils.SanitizeStruct(&form); err != nil {
+		_ = c.Error(err)
 		return
 	}
 
-	if err := utils.SanitizeStruct(&form); err != nil {
-		_ = c.Error(err)
+	if err := h.v.ValidateStruct(form); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Validation, err.Error(), err))
 		return
 	}
 

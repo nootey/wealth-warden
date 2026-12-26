@@ -100,7 +100,7 @@ func NewRouter(container *bootstrap.ServiceContainer, logger *zap.Logger, health
 	r.Use(middleware.PropagateRequestID())
 
 	// Logging & recovery
-	wm := middleware.NewWebClientMiddleware(container.Config, logger, container.SessionStore)
+	wm := middleware.NewWebClientMiddleware(container.Config, container.SessionStore)
 
 	r.Use(ginzap.RecoveryWithZap(logger, true))
 

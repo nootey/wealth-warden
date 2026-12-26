@@ -5,8 +5,11 @@ package services_test
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
+	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/config"
 	"wealth-warden/internal/models"
 	"wealth-warden/internal/services"
@@ -354,6 +357,113 @@ func (s *AuthServiceTestSuite) TestResetPassword_Success() {
 	// the token is single use
 	_, err = svc.ValidatePasswordReset(s.Ctx, token.TokenValue)
 	s.ErrorIs(err, services.ErrInvalidToken)
+}
+
+func (s *AuthServiceTestSuite) createUser(email, password string) models.User {
+	hashed, err := utils.HashAndSaltPassword(password)
+	s.Require().NoError(err)
+
+	user := models.User{Email: email, Password: hashed, DisplayName: "Case User", RoleID: s.walkRoleIDs()[0]}
+	s.Require().NoError(s.TC.DB.WithContext(s.Ctx).Create(&user).Error)
+	return user
+}
+
+func (s *AuthServiceTestSuite) signUp(email, password string, invitationID *int64) (int64, error) {
+	return s.TC.App.AuthService.SignUp(s.Ctx, models.RegisterForm{
+		AuthForm:             models.AuthForm{Email: email, Password: password},
+		DisplayName:          "New User",
+		PasswordConfirmation: password,
+		InvitationID:         invitationID,
+	}, "test-agent", "127.0.0.1")
+}
+
+func (s *AuthServiceTestSuite) TestResetPassword_ExpiredToken() {
+	svc := s.TC.App.AuthService
+	user := s.createUser("expired-reset@example.com", "OldPassword123!")
+	token := models.Token{
+		TokenType:  "password-reset",
+		TokenValue: "expired-reset-token",
+		Data:       datatypes.JSONMap{"user_id": user.ID},
+		CreatedAt:  time.Now().Add(-2 * time.Hour),
+	}
+	s.Require().NoError(s.TC.DB.Create(&token).Error)
+
+	err := svc.ResetPassword(s.Ctx, models.ResetPasswordForm{
+		AuthForm:             models.AuthForm{Email: user.Email, Password: "NewPassword123!"},
+		PasswordConfirmation: "NewPassword123!",
+		Token:                token.TokenValue,
+	}, "test-agent", "127.0.0.1")
+
+	s.Require().ErrorIs(err, services.ErrInvalidToken)
+	_, err = svc.ValidateLogin(s.Ctx, user.Email, "OldPassword123!", "test-agent", "127.0.0.1")
+	s.NoError(err)
+}
+
+func (s *AuthServiceTestSuite) TestValidateLogin_IgnoresEmailCase() {
+	user := s.createUser("Old.Capitals@Example.com", "OldPassword123!")
+
+	for _, typed := range []string{"Old.Capitals@Example.com", "old.capitals@example.com", "OLD.CAPITALS@EXAMPLE.COM"} {
+		got, err := s.TC.App.AuthService.ValidateLogin(s.Ctx, typed, "OldPassword123!", "test-agent", "127.0.0.1")
+		s.Require().NoError(err, typed)
+		s.Equal(user.ID, got.ID, typed)
+	}
+}
+
+func (s *AuthServiceTestSuite) TestValidateLogin_ExactEmailCaseFirst() {
+	lower := s.createUser("twin@example.com", "LowerPassword123!")
+	upper := s.createUser("Twin@example.com", "UpperPassword123!")
+
+	got, err := s.TC.App.AuthService.ValidateLogin(s.Ctx, lower.Email, "LowerPassword123!", "test-agent", "127.0.0.1")
+	s.Require().NoError(err)
+	s.Equal(lower.ID, got.ID)
+
+	got, err = s.TC.App.AuthService.ValidateLogin(s.Ctx, upper.Email, "UpperPassword123!", "test-agent", "127.0.0.1")
+	s.Require().NoError(err)
+	s.Equal(upper.ID, got.ID)
+}
+
+func (s *AuthServiceTestSuite) TestValidateLogin_DatabaseErrorIsNotBadCredentials() {
+	ctx, cancel := context.WithCancel(s.Ctx)
+	cancel()
+
+	_, err := s.TC.App.AuthService.ValidateLogin(ctx, "any@example.com", "OldPassword123!", "test-agent", "127.0.0.1")
+
+	s.Require().ErrorIs(err, context.Canceled)
+	s.NotErrorIs(err, services.ErrInvalidCredentials)
+}
+
+func (s *AuthServiceTestSuite) TestSignUp_EmailCase() {
+	s.createUser("Taken@Example.com", "OldPassword123!")
+
+	userID, err := s.signUp("taken@example.com", "SecurePassword123!", nil)
+	s.Require().NoError(err)
+	s.Zero(userID, "a second account must not be made for the same email")
+
+	userID, err = s.signUp("Fresh@Example.com", "SecurePassword123!", nil)
+	s.Require().NoError(err)
+	user, err := s.TC.App.AuthService.GetCurrentUser(s.Ctx, userID)
+	s.Require().NoError(err)
+	s.Equal("fresh@example.com", user.Email)
+}
+
+func (s *AuthServiceTestSuite) TestSignUp_InvitationIgnoresEmailCase() {
+	invID, err := s.TC.App.UserService.InsertInvitation(s.Ctx, int64(1), models.InvitationReq{
+		Email:  "Invited@Example.com",
+		RoleID: s.walkRoleIDs()[0],
+	})
+	s.Require().NoError(err)
+
+	userID, err := s.signUp("invited@example.com", "SecurePassword123!", &invID)
+	s.Require().NoError(err)
+	s.NotZero(userID)
+}
+
+func (s *AuthServiceTestSuite) TestSignUp_TooLongPasswordIsValidationError() {
+	_, err := s.signUp("long-password@example.com", "MyPass1!"+strings.Repeat("a", 65), nil)
+
+	status, message := apperr.Resolve(err)
+	s.Equal(http.StatusUnprocessableEntity, status)
+	s.Equal("password must be at most 72 bytes long", message)
 }
 
 func (s *AuthServiceTestSuite) walkRoleIDs() []int64 {

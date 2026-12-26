@@ -6,12 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/http/handlers"
 	"wealth-warden/internal/middleware"
 	"wealth-warden/internal/services"
 	"wealth-warden/mocks"
+	"wealth-warden/pkg/authz"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/mock"
@@ -127,6 +129,22 @@ func (suite *UserHandlerTestSuite) TestUpdateUser_UnknownRoleIsValidationError()
 	var response map[string]any
 	suite.Require().NoError(json.Unmarshal(w.Body.Bytes(), &response))
 	suite.Equal("The selected role does not exist", response["message"])
+}
+
+func (suite *UserHandlerTestSuite) TestRoutes_MemberCannotManageUsersOrInvitations() {
+	router := gin.New()
+	group := router.Group("/users", func(c *gin.Context) {
+		c.Set(authz.CtxPermsKey, map[string]struct{}{"view_data": {}, "manage_data": {}})
+	})
+	suite.handler.Routes(group)
+
+	for _, route := range router.Routes() {
+		path := strings.ReplaceAll(route.Path, ":id", "1")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(route.Method, path, http.NoBody))
+
+		suite.Equal(http.StatusForbidden, w.Code, "%s %s", route.Method, route.Path)
+	}
 }
 
 func TestUserHandlerTestSuite(t *testing.T) {

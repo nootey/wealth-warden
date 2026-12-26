@@ -177,6 +177,22 @@ func TestListForUserPrunesDanglingMembers(t *testing.T) {
 	assert.False(t, isMember(t, mr, "user_sessions:42", dangling))
 }
 
+func TestDeleteAllForUserEndsLongSessionAfterShortLogin(t *testing.T) {
+	store, mr, _ := newTestStore(t)
+	ctx := context.Background()
+
+	remembered, err := store.Create(ctx, 7, true, "", "")
+	require.NoError(t, err)
+	_, err = store.Create(ctx, 7, false, "", "")
+	require.NoError(t, err)
+
+	mr.FastForward(25 * time.Hour)
+	require.NoError(t, store.DeleteAllForUser(ctx, 7))
+
+	_, err = store.Validate(ctx, remembered)
+	assert.ErrorIs(t, err, sessions.ErrNotFound)
+}
+
 func TestDeleteAllForUser(t *testing.T) {
 	store, mr, _ := newTestStore(t)
 	ctx := context.Background()

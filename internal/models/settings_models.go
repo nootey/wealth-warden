@@ -63,8 +63,8 @@ type CompleteSetupReq struct {
 }
 
 type ProfileSettingsReq struct {
-	DisplayName          string  `json:"display_name" validate:"required"`
-	Email                string  `json:"email" validate:"required"`
+	DisplayName          string  `json:"display_name" validate:"required,max=255"`
+	Email                string  `json:"email" validate:"required,email,max=255"`
 	EmailUpdated         bool    `json:"email_updated"`
 	Password             *string `json:"password"`
 	PasswordConfirmation *string `json:"password_confirmation"`

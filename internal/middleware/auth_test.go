@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/config"
 	"wealth-warden/internal/middleware"
 	"wealth-warden/internal/sessions"
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 type authTestEnv struct {
@@ -23,6 +25,7 @@ type authTestEnv struct {
 	store  *sessions.Store
 	mr     *miniredis.Miniredis
 	wm     *middleware.WebClientMiddleware
+	logs   *observer.ObservedLogs
 }
 
 func newAuthTestEnv(t *testing.T) *authTestEnv {
@@ -37,15 +40,17 @@ func newAuthTestEnv(t *testing.T) *authTestEnv {
 	require.NoError(t, err)
 
 	store := sessions.NewStore(client, cfg.Session)
-	wm := middleware.NewWebClientMiddleware(cfg, zap.NewNop(), store)
+	wm := middleware.NewWebClientMiddleware(cfg, store)
 
+	core, logs := observer.New(zap.ErrorLevel)
 	router := gin.New()
+	router.Use(middleware.ErrorHandler(zap.New(core)))
 	router.Use(wm.WebClientAuthentication())
 	router.GET("/protected", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"user_id": c.GetInt64("user_id")})
 	})
 
-	return &authTestEnv{router: router, store: store, mr: mr, wm: wm}
+	return &authTestEnv{router: router, store: store, mr: mr, wm: wm, logs: logs}
 }
 
 func (e *authTestEnv) request(t *testing.T, sessionID string) *httptest.ResponseRecorder {
@@ -85,6 +90,19 @@ func TestWebClientAuthentication_UnknownSession(t *testing.T) {
 	w := env.request(t, "bogus-session-id")
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func TestWebClientAuthentication_RedisErrorIsNotUnauthorized(t *testing.T) {
+	env := newAuthTestEnv(t)
+	env.mr.SetError("redis is down")
+
+	w := env.request(t, "some-session")
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Contains(t, w.Body.String(), apperr.GenericMessage)
+	assert.NotContains(t, w.Body.String(), "redis is down")
+	require.Equal(t, 1, env.logs.Len())
+	assert.Contains(t, env.logs.All()[0].ContextMap()["error"], "redis is down")
 }
 
 func TestWebClientAuthentication_ExpiredSession(t *testing.T) {

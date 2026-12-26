@@ -71,13 +71,13 @@ type Token struct {
 }
 
 type InvitationReq struct {
-	Email  string `json:"email" validate:"required,email"`
+	Email  string `json:"email" validate:"required,email,max=255"`
 	RoleID int64  `json:"role_id" validate:"required"`
 }
 
 type UserReq struct {
 	Email                string     `json:"email" validate:"required,email"`
-	DisplayName          string     `json:"display_name" validate:"required"`
+	DisplayName          string     `json:"display_name" validate:"required,max=255"`
 	RoleID               int64      `json:"role_id" validate:"required"`
 	EmailConfirmed       *time.Time `json:"email_confirmed"`
 	Password             *string    `json:"password"`

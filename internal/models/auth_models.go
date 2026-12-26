@@ -20,7 +20,7 @@ type SessionInfo struct {
 }
 
 type AuthForm struct {
-	Email    string `json:"email" validate:"required,email"`
+	Email    string `json:"email" validate:"required,email,max=255"`
 	Password string `json:"password" validate:"required"`
 }
 
@@ -31,7 +31,7 @@ type LoginForm struct {
 
 type RegisterForm struct {
 	AuthForm
-	DisplayName          string `json:"display_name" validate:"required"`
+	DisplayName          string `json:"display_name" validate:"required,max=255"`
 	PasswordConfirmation string `json:"password_confirmation" validate:"required"`
 	InvitationID         *int64 `json:"invitation_id"`
 }

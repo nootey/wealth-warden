@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type UserRepositoryInterface interface {
@@ -16,7 +17,6 @@ type UserRepositoryInterface interface {
 	CountUsers(ctx context.Context, tx *gorm.DB, filters []utils.Filter, includeDeleted bool) (int64, error)
 	FindInvitations(ctx context.Context, tx *gorm.DB, ks utils.Keyset, filters []utils.Filter) ([]models.Invitation, error)
 	CountInvitations(ctx context.Context, tx *gorm.DB, filters []utils.Filter) (int64, error)
-	GetPasswordByEmail(ctx context.Context, tx *gorm.DB, email string) (string, error)
 	FindUserByID(ctx context.Context, tx *gorm.DB, id int64) (*models.User, error)
 	FindUserByEmail(ctx context.Context, tx *gorm.DB, email string) (*models.User, error)
 	SearchUsersByEmail(ctx context.Context, tx *gorm.DB, q string, limit int) ([]models.UserLookup, error)
@@ -187,21 +187,6 @@ func (r *UserRepository) CountInvitations(ctx context.Context, tx *gorm.DB, filt
 	return totalRecords, nil
 }
 
-func (r *UserRepository) GetPasswordByEmail(ctx context.Context, tx *gorm.DB, email string) (string, error) {
-	db := tx
-	if db == nil {
-		db = r.db
-	}
-	db = db.WithContext(ctx)
-
-	var password string
-	err := db.Model(&models.User{}).Select("password").Where("email = ?", email).Scan(&password).Error
-	if err != nil {
-		return "", err
-	}
-	return password, nil
-}
-
 func (r *UserRepository) FindUserByID(ctx context.Context, tx *gorm.DB, id int64) (*models.User, error) {
 	db := tx
 	if db == nil {
@@ -220,6 +205,7 @@ func (r *UserRepository) FindUserByID(ctx context.Context, tx *gorm.DB, id int64
 	return &record, nil
 }
 
+// FindUserByEmail ignores case. Old accounts can differ only in case, so an exact match comes first.
 func (r *UserRepository) FindUserByEmail(ctx context.Context, tx *gorm.DB, email string) (*models.User, error) {
 	db := tx
 	if db == nil {
@@ -229,8 +215,9 @@ func (r *UserRepository) FindUserByEmail(ctx context.Context, tx *gorm.DB, email
 
 	var record models.User
 	err := db.Preload("Role.Permissions").
-		Where("email = ?", email).
-		First(&record).Error
+		Where("LOWER(email) = LOWER(?)", email).
+		Clauses(clause.OrderBy{Expression: clause.Expr{SQL: "email = ? DESC, id", Vars: []any{email}}}).
+		Take(&record).Error
 	if err != nil {
 		return nil, err
 	}

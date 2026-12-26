@@ -7,6 +7,7 @@ import (
 	"testing"
 	"wealth-warden/internal/config"
 	"wealth-warden/internal/models"
+	"wealth-warden/internal/services"
 	"wealth-warden/internal/sessions"
 	"wealth-warden/internal/tests"
 	"wealth-warden/pkg/utils"
@@ -85,4 +86,18 @@ func (s *SettingsServiceTestSuite) TestUpdateProfileSettings_NoPasswordChangeKee
 
 	_, err = store.Validate(s.Ctx, otherDevice)
 	s.NoError(err, "other session should survive a non-password profile update")
+}
+
+func (s *SettingsServiceTestSuite) TestUpdateProfileSettings_EmailTakenInOtherCase() {
+	user := s.loginSuperAdmin()
+	other := models.User{Email: "Settings.Taken@example.com", Password: "x", DisplayName: "other", RoleID: user.RoleID}
+	s.Require().NoError(s.TC.DB.WithContext(s.Ctx).Create(&other).Error)
+
+	err := s.TC.App.SettingsService.UpdateProfileSettings(s.Ctx, user.ID, models.ProfileSettingsReq{
+		DisplayName:  user.DisplayName,
+		Email:        "settings.taken@example.com",
+		EmailUpdated: true,
+	})
+
+	s.ErrorIs(err, services.ErrEmailTaken)
 }

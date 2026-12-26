@@ -35,9 +35,9 @@ func (h *UserHandler) Routes(apiGroup *gin.RouterGroup) {
 	apiGroup.PUT(":id", authz.RequireAllMW("manage_users"), h.UpdateUser)
 	apiGroup.DELETE(":id", authz.RequireAllMW("delete_users"), h.DeleteUser)
 
-	apiGroup.GET("invitations", authz.RequireAllMW("view_data"), h.GetInvitationsPaginated)
-	apiGroup.PUT("invitations", authz.RequireAllMW("view_data"), h.InsertInvitation)
-	apiGroup.POST("invitations/resend/:id", h.ResendInvitation)
+	apiGroup.GET("invitations", authz.RequireAllMW("manage_users"), h.GetInvitationsPaginated)
+	apiGroup.PUT("invitations", authz.RequireAllMW("manage_users"), h.InsertInvitation)
+	apiGroup.POST("invitations/resend/:id", authz.RequireAllMW("manage_users"), h.ResendInvitation)
 	apiGroup.DELETE("invitations/:id", authz.RequireAllMW("delete_users"), h.DeleteInvitation)
 }
 
