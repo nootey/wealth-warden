@@ -20,7 +20,6 @@ var seedCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		seedType := "help"
 		seedLogger := logger.Named("seeder")
-		seedLogger.Info("Loaded the configuration", zap.Any("config", cfg))
 
 		if len(args) > 0 {
 			seedType = args[0]
@@ -49,6 +48,19 @@ var seedCmd = &cobra.Command{
 		if lean {
 			cfg.Seed.Bulk.Lean = true
 		}
+
+		// Pick fields one by one: the full config holds passwords, and Loki collects this log
+		seedLogger.Info("Loaded the configuration",
+			zap.String("seed_type", seedType),
+			zap.Bool("release", cfg.Release),
+			zap.String("db_host", cfg.Database.Host),
+			zap.Int("db_port", cfg.Database.Port),
+			zap.String("db_name", cfg.Database.DBName),
+			zap.Int("bulk_users", cfg.Seed.Bulk.Users),
+			zap.Int("bulk_years", cfg.Seed.Bulk.Years),
+			zap.Int("bulk_txns_per_user", cfg.Seed.Bulk.TxnsPerUser),
+			zap.Bool("bulk_lean", cfg.Seed.Bulk.Lean),
+		)
 
 		return runSeeders(seedType, seederName, cfg, seedLogger, timeout)
 	},

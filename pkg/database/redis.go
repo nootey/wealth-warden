@@ -19,6 +19,10 @@ func ConnectToRedis(cfg *config.Config, zapLogger *zap.Logger) (*redis.Client, e
 		Addr:     addr,
 		Password: cfg.Redis.Password,
 		DB:       cfg.Redis.DB,
+		// Every request waits for this. 5 attempts take about 10s when Redis does not answer, the defaults 25s
+		DialTimeout:   2 * time.Second,
+		DialerRetries: 5,
+		MaxRetries:    1,
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
