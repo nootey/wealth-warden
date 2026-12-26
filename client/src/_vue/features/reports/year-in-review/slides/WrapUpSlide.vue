@@ -79,8 +79,7 @@ const topCategory = computed(() => props.review.top_categories?.[0]);
 
     <span v-if="topCategory" class="text-lg">
       Most of your spending went to
-      <span class="font-semibold">{{ topCategory.category_name }}</span
-      >.
+      <span class="font-semibold">{{ topCategory.category_name }}</span>.
     </span>
 
     <span class="text-xs text-faint">

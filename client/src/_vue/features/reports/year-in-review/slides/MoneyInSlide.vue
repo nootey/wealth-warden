@@ -30,8 +30,7 @@ defineProps<{
       Your best month was
       <span class="font-semibold">{{
         dateHelper.formatMonth(moneyIn.best_month.month)
-      }}</span
-      >, with
+      }}</span>, with
       {{ vueHelper.displayAsCurrency(moneyIn.best_month.amount, currency) }}.
     </span>
   </div>

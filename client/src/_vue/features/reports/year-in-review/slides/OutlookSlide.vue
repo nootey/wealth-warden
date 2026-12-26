@@ -114,8 +114,7 @@ const cushionMonths = computed(() =>
 
       <span v-if="outlook.debt" class="text-lg">
         Debt-free around
-        <span class="font-semibold">{{ monthYear(outlook.debt.month) }}</span
-        >.
+        <span class="font-semibold">{{ monthYear(outlook.debt.month) }}</span>.
         <span class="text-muted">
           You paid it down by about
           {{ money(outlook.debt.monthly_paydown) }} a month.
@@ -141,8 +140,7 @@ const cushionMonths = computed(() =>
                 : ''
             "
           >
-            {{ money(hindsight.actual) }} </span
-          >.
+            {{ money(hindsight.actual) }} </span>.
         </span>
       </div>
     </template>
