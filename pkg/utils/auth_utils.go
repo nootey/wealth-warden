@@ -26,6 +26,11 @@ func HashAndSaltPassword(password string) (string, error) {
 	return string(hashedPassword), nil
 }
 
+// NormalizeEmail returns the form in which new emails are stored.
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
 func DetermineServiceSource(userAgent string) string {
 	ua := strings.ToLower(userAgent)
 
@@ -176,6 +181,7 @@ func GenerateWebClientReleaseLink(cfg *config.Config, subdomain string) string {
 
 func ValidatePasswordStrength(password string) (string, error) {
 	const minLength = 8
+	const maxBytes = 72 // bcrypt rejects more
 	var (
 		hasUpper   bool
 		hasNumber  bool
@@ -186,6 +192,9 @@ func ValidatePasswordStrength(password string) (string, error) {
 
 	if len(sanitized) < minLength {
 		return "", fmt.Errorf("password must be at least %d characters long", minLength)
+	}
+	if len(sanitized) > maxBytes {
+		return "", fmt.Errorf("password must be at most %d bytes long", maxBytes)
 	}
 
 	for _, char := range sanitized {

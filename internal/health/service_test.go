@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 	"wealth-warden/internal/health"
 
@@ -26,6 +27,31 @@ func newStub(name string, err error) *stub {
 
 func (s *stub) Name() string                  { return s.name }
 func (s *stub) Check(_ context.Context) error { return s.err }
+
+// hungStub ignores ctx, like a driver that waits on a dead server.
+type hungStub struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *hungStub) Name() string { return "db" }
+
+func (s *hungStub) Check(_ context.Context) error {
+	s.started <- struct{}{}
+	<-s.release
+	return nil
+}
+
+type signalStub struct {
+	checked chan struct{}
+}
+
+func (s *signalStub) Name() string { return "redis" }
+
+func (s *signalStub) Check(_ context.Context) error {
+	s.checked <- struct{}{}
+	return nil
+}
 
 // waitReported polls the handler until it reports every named check.
 // Check returns before Run stores the result, so a signal from the stub races the handler.
@@ -126,4 +152,50 @@ func TestHandler_PartialFailure(t *testing.T) {
 	checks := body["checks"].(map[string]any)
 	assert.Equal(t, "ok", checks["db"].(map[string]any)["status"])
 	assert.Equal(t, "error", checks["kafka"].(map[string]any)["status"])
+}
+
+func checkStatus(t *testing.T, svc *health.Service, name string) (int, string) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	svc.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+
+	var body struct {
+		Checks map[string]struct {
+			Status string `json:"status"`
+		} `json:"checks"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	return rec.Code, body.Checks[name].Status
+}
+
+func TestHandler_HungCheckDoesNotBlockTheLoop(t *testing.T) {
+	// The bubble has a fake clock, so the timeouts and ticks take no real time.
+	synctest.Test(t, func(t *testing.T) {
+		hung := &hungStub{started: make(chan struct{}, 10), release: make(chan struct{})}
+		next := &signalStub{checked: make(chan struct{})}
+		svc := newSvc(t)
+		svc.Add(hung)
+		svc.Add(next)
+		startSvc(t, svc)
+
+		for range 2 {
+			<-next.checked
+			synctest.Wait()
+
+			code, status := checkStatus(t, svc, "db")
+			assert.Equal(t, http.StatusServiceUnavailable, code)
+			assert.Equal(t, "error", status)
+			_, status = checkStatus(t, svc, "redis")
+			assert.Equal(t, "ok", status)
+		}
+		assert.Len(t, hung.started, 1, "a stuck check must not start again")
+
+		close(hung.release)
+		<-next.checked
+		synctest.Wait()
+
+		code, status := checkStatus(t, svc, "db")
+		assert.Equal(t, http.StatusOK, code)
+		assert.Equal(t, "ok", status)
+	})
 }

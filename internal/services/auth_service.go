@@ -19,6 +19,8 @@ import (
 	"gorm.io/gorm"
 )
 
+const passwordResetTTL = time.Hour
+
 type AuthServiceInterface interface {
 	ValidateLogin(ctx context.Context, email, password, userAgent, ip string) (*models.User, error)
 	GetCurrentUser(ctx context.Context, userID int64) (*models.User, error)
@@ -168,8 +170,11 @@ func (s *AuthService) dispatchPasswordResetEmail(ctx context.Context, user *mode
 }
 
 func (s *AuthService) ValidateLogin(ctx context.Context, email, password, userAgent, ip string) (*models.User, error) {
-	userPassword, _ := s.userRepo.GetPasswordByEmail(ctx, nil, email)
-	if userPassword == "" {
+	user, err := s.userRepo.FindUserByEmail(ctx, nil, email)
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
 		desc := "user does not exist"
 		logErr := s.log(ctx, "login", email, userAgent, ip, "fail", &desc, nil)
 		if logErr != nil {
@@ -178,7 +183,7 @@ func (s *AuthService) ValidateLogin(ctx context.Context, email, password, userAg
 		return nil, ErrInvalidCredentials
 	}
 
-	err := bcrypt.CompareHashAndPassword([]byte(userPassword), []byte(password))
+	err = bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password))
 	if err != nil {
 		desc := "incorrect_password"
 		logErr := s.log(ctx, "login", email, userAgent, ip, "fail", &desc, nil)
@@ -186,11 +191,6 @@ func (s *AuthService) ValidateLogin(ctx context.Context, email, password, userAg
 			return nil, logErr
 		}
 		return nil, ErrInvalidCredentials
-	}
-
-	user, err := s.userRepo.FindUserByEmail(ctx, nil, email)
-	if err != nil || user == nil {
-		return nil, apperr.Wrap(apperr.Internal, apperr.GenericMessage, err)
 	}
 
 	logErr := s.log(ctx, "login", email, userAgent, ip, "success", nil, &user.ID)
@@ -285,7 +285,11 @@ func (s *AuthService) SignUp(ctx context.Context, form models.RegisterForm, user
 		return 0, ErrPasswordMismatch
 	}
 
-	existingUser, _ := s.userRepo.FindUserByEmail(ctx, nil, form.Email)
+	form.Email = utils.NormalizeEmail(form.Email)
+	existingUser, err := s.userRepo.FindUserByEmail(ctx, nil, form.Email)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, err
+	}
 
 	password, passwordErr := utils.ValidatePasswordStrength(form.Password)
 	if passwordErr != nil {
@@ -317,7 +321,7 @@ func (s *AuthService) SignUp(ctx context.Context, form models.RegisterForm, user
 			}
 
 			// Validate email matches invitation
-			if invitation.Email != form.Email {
+			if !strings.EqualFold(invitation.Email, form.Email) {
 				tx.Rollback()
 				s.logger.Warn("signup rejected: email does not match invitation",
 					zap.String("email", form.Email), zap.Int64("invitation_id", invitation.ID))
@@ -526,6 +530,9 @@ func (s *AuthService) resolvePasswordResetToken(ctx context.Context, tx *gorm.DB
 			return nil, ErrInvalidToken
 		}
 		return nil, err
+	}
+	if time.Since(token.CreatedAt) > passwordResetTTL {
+		return nil, ErrInvalidToken
 	}
 
 	raw, err := utils.UnwrapToken(token, "user_id")

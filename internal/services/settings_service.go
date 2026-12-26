@@ -262,7 +262,17 @@ func (s *SettingsService) UpdateProfileSettings(ctx context.Context, userID int6
 	}
 
 	if req.EmailUpdated {
-		u.Email = req.Email
+		u.Email = utils.NormalizeEmail(req.Email)
+
+		owner, err := s.userRepo.FindUserByEmail(ctx, tx, u.Email)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			tx.Rollback()
+			return err
+		}
+		if err == nil && owner.ID != existingUser.ID {
+			tx.Rollback()
+			return ErrEmailTaken
+		}
 	}
 
 	_, err = s.userRepo.UpdateUser(ctx, tx, u)

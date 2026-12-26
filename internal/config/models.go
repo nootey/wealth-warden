@@ -57,7 +57,7 @@ type CorsConfig struct {
 
 type SeedConfig struct {
 	SuperAdminEmail    string         `mapstructure:"super_admin_email" validate:"required"`
-	SuperAdminPassword string         `mapstructure:"super_admin_password" validate:"required"`
+	SuperAdminPassword string         `mapstructure:"super_admin_password"`
 	MemberUserEmail    string         `mapstructure:"member_user_email"`
 	MemberUserPassword string         `mapstructure:"member_user_password"`
 	Bulk               BulkSeedConfig `mapstructure:"bulk"`

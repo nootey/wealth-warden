@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import apiClient from "../api/api_client.ts";
+import { ApiError } from "../api/api_models.ts";
 import router from "../router/main.ts";
 import type { AuthForm } from "../../models/auth_models.ts";
 import type { User } from "../../models/user_models.ts";
@@ -150,8 +151,13 @@ export const useAuthStore = defineStore("auth", {
           this.setAuthenticated(false);
           this.setInitialized(null);
         }
-      } catch {
-        this.setAuthenticated(false);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          this.setAuthenticated(false);
+        } else {
+          // The session can still be valid, so keep the stored flag: a reload signs in again.
+          this.authenticated = false;
+        }
         this.setInitialized(null);
       }
     },

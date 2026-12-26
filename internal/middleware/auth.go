@@ -3,12 +3,12 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"wealth-warden/internal/config"
 	"wealth-warden/internal/sessions"
 
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 )
 
 type WebClientMiddlewareInterface interface {
@@ -23,14 +23,12 @@ var _ WebClientMiddlewareInterface = (*WebClientMiddleware)(nil)
 
 type WebClientMiddleware struct {
 	config   *config.Config
-	logger   *zap.Logger
 	sessions *sessions.Store
 }
 
-func NewWebClientMiddleware(cfg *config.Config, logger *zap.Logger, store *sessions.Store) *WebClientMiddleware {
+func NewWebClientMiddleware(cfg *config.Config, store *sessions.Store) *WebClientMiddleware {
 	return &WebClientMiddleware{
 		config:   cfg,
-		logger:   logger,
 		sessions: store,
 	}
 }
@@ -56,11 +54,13 @@ func (m *WebClientMiddleware) WebClientAuthentication() gin.HandlerFunc {
 		}
 
 		userID, err := m.sessions.Validate(c.Request.Context(), id)
-		if err != nil {
-			if !errors.Is(err, sessions.ErrNotFound) {
-				m.logger.Error("session validation failed", zap.Error(err))
-			}
+		if errors.Is(err, sessions.ErrNotFound) {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
+			return
+		}
+		if err != nil {
+			_ = c.Error(fmt.Errorf("session validation failed: %w", err))
+			c.Abort()
 			return
 		}
 

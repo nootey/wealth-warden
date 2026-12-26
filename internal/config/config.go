@@ -44,7 +44,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("mailer.password", "")
 
 	v.SetDefault("seed.super_admin_email", "support@wealth.warden")
-	v.SetDefault("seed.super_admin_password", "password")
+	v.SetDefault("seed.super_admin_password", "")
 	v.SetDefault("seed.member_user_email", "")
 	v.SetDefault("seed.member_user_password", "")
 

@@ -338,6 +338,17 @@ func TestValidatePasswordStrength(t *testing.T) {
 			errContains: "at least 8 characters",
 		},
 		{
+			name:     "longest allowed",
+			password: "MyPass1!" + strings.Repeat("a", 64),
+			wantErr:  false,
+		},
+		{
+			name:        "too many bytes",
+			password:    "MyPass1!" + strings.Repeat("č", 33),
+			wantErr:     true,
+			errContains: "at most 72 bytes",
+		},
+		{
 			name:        "missing uppercase",
 			password:    "mypass123!",
 			wantErr:     true,

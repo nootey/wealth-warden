@@ -49,7 +49,7 @@ services:
     entrypoint: ["server"]
     command: ["migrate", "up"]
     volumes:
-      - ./logs:/app/logs
+      - logs:/app/logs
     networks:
       - app_network
 
@@ -76,7 +76,7 @@ services:
       - REDIS_PORT=6379
       - OTEL_EXPORTER_OTLP_ENDPOINT=tempo:4317
     volumes:
-      - ./logs:/app/logs
+      - logs:/app/logs
     networks:
       - app_network
 
@@ -144,7 +144,8 @@ services:
       - --disable-reporting
     volumes:
       - ./config/docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
-      - ./logs:/app/logs:ro
+      # The API's log volume. make run sets LOGS_SOURCE to the folder of the API on your host
+      - ${LOGS_SOURCE:-logs}:/app/logs:ro
       - alloy_data:/var/lib/alloy/data
     depends_on:
       - loki
@@ -197,6 +198,7 @@ volumes:
   grafana_data:
   loki_data:
   alloy_data:
+  logs:
 
 networks:
   app_network:

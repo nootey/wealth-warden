@@ -14,15 +14,9 @@ import (
 func SeedRootUser(ctx context.Context, db *gorm.DB, cfg *config.Config) error {
 	email := cfg.Seed.SuperAdminEmail
 
-	// Hash the Super Admin password.
-	hashedPassword, err := utils.HashAndSaltPassword(cfg.Seed.SuperAdminPassword)
-	if err != nil {
-		return fmt.Errorf("failed to hash password: %w", err)
-	}
-
 	// Fetch the global role ID for "super-admin".
 	var globalRoleID int64
-	err = db.WithContext(ctx).Raw(`SELECT id FROM roles WHERE name = ?`, "super-admin").Scan(&globalRoleID).Error
+	err := db.WithContext(ctx).Raw(`SELECT id FROM roles WHERE name = ?`, "super-admin").Scan(&globalRoleID).Error
 	if err != nil {
 		return fmt.Errorf("failed to fetch global role super-admin: %w", err)
 	}
@@ -39,6 +33,18 @@ func SeedRootUser(ctx context.Context, db *gorm.DB, cfg *config.Config) error {
 
 	// If the user doesn't exist, insert them with the global role "super-admin"
 	if userID == 0 {
+		if cfg.Seed.SuperAdminPassword == "" {
+			return errors.New("set SEED_SUPER_ADMIN_PASSWORD to create the super admin")
+		}
+		if cfg.Release && cfg.Seed.SuperAdminPassword == "password" {
+			return errors.New("SEED_SUPER_ADMIN_PASSWORD must not be \"password\" in release mode")
+		}
+
+		hashedPassword, err := utils.HashAndSaltPassword(cfg.Seed.SuperAdminPassword)
+		if err != nil {
+			return fmt.Errorf("failed to hash password: %w", err)
+		}
+
 		err = db.WithContext(ctx).Exec(`
 			INSERT INTO users (email, password, display_name, role_id, email_confirmed, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)

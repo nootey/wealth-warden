@@ -21,6 +21,7 @@ import (
 
 var (
 	ErrUserNotFound       = apperr.New(apperr.NotFound, "User not found")
+	ErrEmailTaken         = apperr.New(apperr.Conflict, "An account with this email already exists")
 	ErrInvitationNotFound = apperr.New(apperr.NotFound, "Invitation not found")
 	ErrInvalidRoleID      = apperr.New(apperr.Validation, "The selected role does not exist")
 	ErrInvalidLink        = apperr.New(apperr.Unauthorized, "This link is no longer valid")

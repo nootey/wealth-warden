@@ -3,6 +3,7 @@ package health
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -13,9 +14,17 @@ import (
 	"go.uber.org/zap"
 )
 
+const (
+	checkInterval = 10 * time.Second
+	checkTimeout  = 10 * time.Second
+)
+
+var errCheckRunning = errors.New("the previous check still runs")
+
 type Service struct {
 	checkers []Checker
 	states   map[string]error
+	running  map[string]chan struct{}
 	mu       sync.RWMutex
 	gauge    metric.Float64Gauge
 	logger   *zap.Logger
@@ -30,9 +39,10 @@ func New(logger *zap.Logger) (*Service, error) {
 		return nil, err
 	}
 	return &Service{
-		states: make(map[string]error),
-		gauge:  gauge,
-		logger: logger,
+		states:  make(map[string]error),
+		running: make(map[string]chan struct{}),
+		gauge:   gauge,
+		logger:  logger,
 	}, nil
 }
 
@@ -43,7 +53,7 @@ func (s *Service) Add(c Checker) {
 func (s *Service) Run(ctx context.Context) {
 	s.runChecks(ctx)
 
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := time.NewTicker(checkInterval)
 	defer ticker.Stop()
 
 	for {
@@ -58,7 +68,7 @@ func (s *Service) Run(ctx context.Context) {
 
 func (s *Service) runChecks(ctx context.Context) {
 	for _, c := range s.checkers {
-		err := c.Check(ctx)
+		err := s.check(ctx, c)
 
 		s.mu.Lock()
 		s.states[c.Name()] = err
@@ -70,6 +80,37 @@ func (s *Service) runChecks(ctx context.Context) {
 			s.logger.Warn("health check failed", zap.String("check", c.Name()), zap.Error(err))
 		}
 		s.gauge.Record(ctx, val, metric.WithAttributes(attribute.String("check", c.Name())))
+	}
+}
+
+// check does not trust the checker to stop on ctx: the database driver can block on a hung server.
+// A check that still runs is not started again, so stuck checks cannot use up the connection pool.
+func (s *Service) check(ctx context.Context, c Checker) error {
+	if previous, ok := s.running[c.Name()]; ok {
+		select {
+		case <-previous:
+		default:
+			return errCheckRunning
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+
+	finished := make(chan struct{})
+	result := make(chan error, 1)
+	s.running[c.Name()] = finished
+	go func() {
+		err := c.Check(ctx)
+		close(finished)
+		result <- err
+	}()
+
+	select {
+	case err := <-result:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

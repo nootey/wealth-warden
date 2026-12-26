@@ -122,7 +122,6 @@ A host that only runs the published images needs these files from the repository
 - `docker-compose.yaml`
 - `.env`
 - `config/docker/` (Prometheus rules, Tempo, Loki, Alloy and Grafana)
-- an empty `logs/` folder
 
 Start or update the stack from that folder:
 
@@ -162,6 +161,8 @@ make docker-seed-bulk users=1000            # bulk seed with N users
 ```
 
 Seed credentials come from the `SEED_*` values in `.env` (see `.env.example`).
+Set `SEED_SUPER_ADMIN_PASSWORD` before the first seed. Without it, the seed stops and creates nothing. Release mode does not accept `password`.
+If the admin already exists, the seed does not need the value.
 
 ## Observability
 
