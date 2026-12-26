@@ -77,6 +77,9 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=tempo:4317
     volumes:
       - logs:/app/logs
+      - exports:/app/storage/exports
+      - imports:/app/storage/imports
+      - reports:/app/storage/reports
     networks:
       - app_network
 
@@ -199,6 +202,9 @@ volumes:
   loki_data:
   alloy_data:
   logs:
+  exports:
+  imports:
+  reports:
 
 networks:
   app_network:

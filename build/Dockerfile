@@ -48,9 +48,10 @@ COPY storage/mailer-templates /app/storage/mailer-templates
 
 RUN chmod +x /usr/local/bin/server
 
-# The server writes logs, exports, imports and reports. A new logs volume copies its owner from this folder
+# The server writes to these folders. A new volume copies its owner from the folder it mounts on
 RUN addgroup -g 1000 app && adduser -D -H -u 1000 -G app app \
-  && mkdir logs && chown app:app logs storage
+  && mkdir logs storage/exports storage/imports storage/reports \
+  && chown app:app logs storage storage/exports storage/imports storage/reports
 USER app
 
 ENV PATH="/usr/local/bin/server:${PATH}"
