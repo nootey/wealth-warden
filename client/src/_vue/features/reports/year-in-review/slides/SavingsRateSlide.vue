@@ -57,8 +57,7 @@ const growthLine = computed(() => {
     <span v-if="kept >= 0" class="text-lg">
       of your income was left over:
       <span class="font-semibold">
-        {{ vueHelper.displayAsCurrency(kept, currency) }}</span
-      >.
+        {{ vueHelper.displayAsCurrency(kept, currency) }}</span>.
     </span>
     <span v-else class="text-lg">More went out than came in.</span>
     <div

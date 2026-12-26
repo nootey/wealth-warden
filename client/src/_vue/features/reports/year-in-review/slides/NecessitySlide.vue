@@ -43,11 +43,9 @@ const meter = computed(() => {
     <span class="text-lg">
       Needs
       <span class="font-semibold">
-        {{ yearInReviewHelper.pct(necessity.current.needs_pct) }}</span
-      >, wants
+        {{ yearInReviewHelper.pct(necessity.current.needs_pct) }}</span>, wants
       <span class="font-semibold">
-        {{ yearInReviewHelper.pct(necessity.current.wants_pct) }}</span
-      >.
+        {{ yearInReviewHelper.pct(necessity.current.wants_pct) }}</span>.
     </span>
     <MeterGroup :value="meter" class="max-w-2xl">
       <template #label="{ value }">
