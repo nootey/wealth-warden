@@ -51,6 +51,12 @@ const items: SettingsMenuItem[] = [
     block: !hasPermission("manage_data"),
   },
   {
+    name: "settings.receipt_scanning",
+    label: "Receipt scanning",
+    icon: "pi-camera",
+    block: !hasPermission("manage_data"),
+  },
+  {
     name: "",
     label: "Roles",
     separator: true,
@@ -72,7 +78,7 @@ const pageTitle = computed(() => {
   if (!route.name) return "Settings";
   const parts = String(route.name).split(".");
   const last = parts[parts.length - 1];
-  return vueHelper.capitalize(last);
+  return vueHelper.formatString(last ?? "");
 });
 </script>
 

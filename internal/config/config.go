@@ -11,6 +11,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("release", false)
 	v.SetDefault("finance_api_base_url", "https://query1.finance.yahoo.com")
 
+	v.SetDefault("encryption_key", "")
+
 	v.SetDefault("server.host", "0.0.0.0")
 	v.SetDefault("server.port", "2000")
 	v.SetDefault("server.request_timeout", 60)

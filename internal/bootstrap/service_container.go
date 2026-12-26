@@ -41,6 +41,7 @@ type ServiceContainer struct {
 	SavingsService      *services.SavingsService
 	NotificationService *services.NotificationService
 	NotifDispatcher     jobqueue.NotificationDispatcher
+	ReceiptScanService  *services.ReceiptScanService
 	JobDispatcher       jobqueue.Dispatcher
 	SessionsService     *services.SessionsService
 	Hub                 *ws.Hub
@@ -85,6 +86,7 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 	analyticsRepo := repositories.NewAnalyticsRepository(db)
 	savingsRepo := repositories.NewSavingsRepository(db)
 	notificationRepo := repositories.NewNotificationRepository(db)
+	receiptScanRepo := repositories.NewReceiptScanRepository(db)
 
 	// Initialize services
 	loggingService := services.NewLoggingService(loggingRepo)
@@ -94,7 +96,7 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 	accountService := services.NewAccountService(logger.Named("account_srv"), accountRepo, balanceRepo, transactionRepo, settingsRepo, savingsRepo, investmentRepo, jobDispatcher, priceFetcher)
 	balanceService := services.NewBalanceService(logger.Named("balance_srv"), balanceRepo)
 	transactionService := services.NewTransactionService(logger.Named("transaction_srv"), transactionRepo, accountRepo, balanceRepo, settingsRepo, savingsRepo, rulesRepo, jobDispatcher)
-	settingsService := services.NewSettingsService(cfg, logger.Named("settings_srv"), settingsRepo, userRepo, jobDispatcher, sessionStore)
+	settingsService := services.NewSettingsService(cfg, logger.Named("settings_srv"), settingsRepo, userRepo, accountRepo, jobDispatcher, sessionStore)
 	importService := services.NewImportService(logger.Named("import_srv"), importRepo, transactionRepo, accountRepo, balanceRepo, investmentRepo, settingsRepo, rulesRepo, jobDispatcher)
 	exportService := services.NewExportService(logger.Named("export_srv"), exportRepo, transactionRepo, accountRepo, balanceRepo, settingsRepo, rulesRepo, jobDispatcher)
 	investmentService := services.NewInvestmentService(logger.Named("investment_sev"), investmentRepo, accountRepo, balanceRepo, transactionRepo, settingsRepo, jobDispatcher, priceFetcher)
@@ -106,6 +108,7 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 	savingsService := services.NewSavingsService(savingsRepo, accountRepo, balanceRepo, jobDispatcher)
 	notificationService := services.NewNotificationService(notificationRepo)
 	notifDispatcher := jobqueue.NewNotificationDispatcher(jobDispatcher)
+	receiptScanService := services.NewReceiptScanService(cfg, logger.Named("receipt_scan_srv"), receiptScanRepo, settingsRepo, accountRepo, balanceRepo, transactionRepo, rulesRepo, transactionService, jobDispatcher, hub)
 	sessionsService := services.NewSessionsService(sessionStore, hub)
 
 	return &ServiceContainer{
@@ -132,6 +135,7 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 		SavingsService:      savingsService,
 		NotificationService: notificationService,
 		NotifDispatcher:     notifDispatcher,
+		ReceiptScanService:  receiptScanService,
 		JobDispatcher:       jobDispatcher,
 		SessionsService:     sessionsService,
 		Hub:                 hub,
