@@ -48,7 +48,7 @@ COPY storage/mailer-templates /app/storage/mailer-templates
 
 RUN chmod +x /usr/local/bin/server
 
-# The server writes logs, exports, imports and reports. The fixed uid must own the mounted logs folder
+# The server writes logs, exports, imports and reports. A new logs volume copies its owner from this folder
 RUN addgroup -g 1000 app && adduser -D -H -u 1000 -G app app \
   && mkdir logs && chown app:app logs storage
 USER app

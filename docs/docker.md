@@ -48,11 +48,6 @@ To build from source instead, add `build=1`, for example `make docker-up build=1
 The `migrate` service runs `migrate up` before the API starts.
 Each start applies new migrations, so the first start also creates the schema.
 
-### Log folder
-
-The app runs as a user with the fixed id `1000`, not as root. It writes its log to the `logs/` folder on the host.
-The `logs-owner` service gives that folder to user `1000` before each start.
-
 ## Run the stack
 
 `docker-compose.yaml` holds the app and the observability stack (Prometheus, Tempo, Loki, Alloy and Grafana).

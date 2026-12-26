@@ -5,7 +5,7 @@ COMPOSE            = docker compose $(if $(build),-f ./docker-compose.yaml -f ./
 FETCH              = $(if $(build),--build,--pull always)
 DOCKER_RUN         = $(COMPOSE) run --rm $(FETCH) migrate
 
-# make run starts only these, and Prometheus scrapes the server on your host
+# make run starts only these, and Prometheus and Alloy read the server on your host
 OBSERVABILITY     := prometheus tempo loki alloy grafana
 
 # Default target runs the app
@@ -86,7 +86,7 @@ lint-fix:
 	golangci-lint run --fix
 
 observe:
-	PROMETHEUS_TARGET=host.docker.internal:2000 docker compose up -d $(OBSERVABILITY)
+	LOGS_SOURCE=./logs PROMETHEUS_TARGET=host.docker.internal:2000 docker compose up -d $(OBSERVABILITY)
 
 docker-up:
 	$(COMPOSE) up -d $(FETCH)
