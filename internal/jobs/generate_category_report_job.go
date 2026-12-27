@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/jobqueue"
 	"wealth-warden/internal/models"
 	"wealth-warden/internal/reports"
@@ -16,9 +17,10 @@ import (
 
 	"github.com/riverqueue/river"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
-var ErrNoCategoryData = errors.New("no transactions found for the selected categories")
+var ErrNoCategoryData = apperr.New(apperr.NotFound, "No transactions found for the selected settings")
 
 type categoryReportSvc interface {
 	MarkReportProcessing(ctx context.Context, reportID int64) error
@@ -109,7 +111,9 @@ func (j *categoryReportRun) run(ctx context.Context) error {
 func (j *categoryReportRun) fail(ctx context.Context, cause error) error {
 	j.logger.Error("category report generation failed", zap.Int64("report_id", j.ReportID), zap.Error(cause))
 
-	if err := j.analyticsSvc.MarkReportFailed(ctx, j.ReportID, cause.Error()); err != nil {
+	// The user sees this reason, so it must not hold raw database or file errors.
+	_, reason := apperr.Resolve(cause)
+	if err := j.analyticsSvc.MarkReportFailed(ctx, j.ReportID, reason); err != nil {
 		return err
 	}
 
@@ -123,6 +127,9 @@ func (j *categoryReportRun) accountScopeLabel(ctx context.Context) (string, erro
 	}
 
 	scope, err := j.analyticsSvc.FindReportAccountScope(ctx, j.UserID, *j.Params.AccountID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", apperr.Wrap(apperr.NotFound, "The selected account no longer exists", err)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -143,6 +150,10 @@ func humanizeSubtype(subtype string) string {
 }
 
 func (j *categoryReportRun) reportName(generatedAt time.Time) string {
+	if j.Params.Name != "" {
+		return j.Params.Name
+	}
+
 	categoryPart := pluralize(len(j.Params.InflowCategoryIDs)+len(j.Params.OutflowCategoryIDs), "category", "categories")
 
 	yearPart := "All Time"

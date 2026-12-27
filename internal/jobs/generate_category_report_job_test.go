@@ -6,6 +6,7 @@ import (
 	"os"
 	"testing"
 	"time"
+	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/jobqueue"
 	"wealth-warden/internal/jobs"
 	"wealth-warden/internal/models"
@@ -149,7 +150,7 @@ func TestGenerateCategoryReportJob_RecordedFailureIsNotRetried(t *testing.T) {
 		svc        *mockCategoryReportSvc
 		wantReason string
 	}{
-		{"fetch error", &mockCategoryReportSvc{fetchErr: errors.New("db unavailable")}, "db unavailable"},
+		{"fetch error", &mockCategoryReportSvc{fetchErr: errors.New("db unavailable")}, apperr.GenericMessage},
 		{"no data", &mockCategoryReportSvc{fetchRows: nil}, jobs.ErrNoCategoryData.Error()},
 	}
 
@@ -207,6 +208,23 @@ func TestGenerateCategoryReportJob_UnknownAccount_Fails(t *testing.T) {
 	}
 	if got := svc.lastStatus(); got != "failed" {
 		t.Errorf("last status = %q, want \"failed\"", got)
+	}
+	if want := "The selected account no longer exists"; svc.failedReason != want {
+		t.Errorf("reason = %q, want %q", svc.failedReason, want)
+	}
+}
+
+func TestGenerateCategoryReportJob_KeepsChosenName(t *testing.T) {
+	svc := &mockCategoryReportSvc{fetchRows: sampleRows}
+	params := yearParams()
+	params.Name = "Salary history"
+	args := jobqueue.GenerateCategoryReportArgs{ReportID: 1, UserID: 1, Params: params}
+
+	if err := runReportJob(t, svc, ws.NoopBroadcaster{}, args); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if svc.name != "Salary history" {
+		t.Errorf("name = %q, want %q", svc.name, "Salary history")
 	}
 }
 

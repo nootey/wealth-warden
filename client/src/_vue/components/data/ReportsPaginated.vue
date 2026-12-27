@@ -10,6 +10,7 @@ import { useCursorPager } from "../../../utils/use_cursor_pager.ts";
 import CustomPaginator from "../base/CustomPaginator.vue";
 import LoadingSpinner from "../base/LoadingSpinner.vue";
 import DisplayStatus from "../base/DisplayStatus.vue";
+import ReportEditForm from "../../features/reports/ReportEditForm.vue";
 import type { Report } from "../../../models/analytics_models.ts";
 import { useConfirm } from "primevue/useconfirm";
 import vueHelper from "../../../utils/vue_helper.ts";
@@ -27,6 +28,10 @@ const { hasPermission } = usePermissions();
 
 const loading = ref(false);
 const records = ref<Report[]>([]);
+
+const editModal = ref(false);
+const editedReport = ref<Report | null>(null);
+const rerunningId = ref<number | null>(null);
 
 const rows = ref([10, 25, 50]);
 const pager = useCursorPager(rows.value[0]!);
@@ -84,6 +89,34 @@ async function downloadReport(id: number, name: string) {
   }
 }
 
+function isFinished(report: Report) {
+  return report.status === "completed" || report.status === "failed";
+}
+
+function openEdit(report: Report) {
+  editedReport.value = report;
+  editModal.value = true;
+}
+
+async function onEditComplete() {
+  editModal.value = false;
+  await getData();
+}
+
+async function rerunReport(id: number) {
+  if (rerunningId.value !== null) return;
+
+  rerunningId.value = id;
+  try {
+    await analyticsStore.rerunReport(id);
+    refresh();
+  } catch (e) {
+    toastStore.errorResponseToast(e);
+  } finally {
+    rerunningId.value = null;
+  }
+}
+
 async function deleteConfirmation(id: number, name: string) {
   confirm.require({
     header: "Delete record?",
@@ -121,6 +154,21 @@ defineExpose({ refresh });
 </script>
 
 <template>
+  <Dialog
+    v-model:visible="editModal"
+    class="rounded-dialog"
+    :breakpoints="{ '501px': '90vw' }"
+    :modal="true"
+    :style="{ width: '500px' }"
+    header="Edit report"
+  >
+    <ReportEditForm
+      v-if="editedReport"
+      :report="editedReport"
+      @complete="onEditComplete"
+    />
+  </Dialog>
+
   <div class="flex flex-col w-full gap-4">
     <div class="flex flex-col w-full">
       <DataTable
@@ -153,7 +201,20 @@ defineExpose({ refresh });
                 @click="downloadReport(data.id, data.name)"
               />
               <i
-                v-if="data.status === 'completed' || data.status === 'failed'"
+                v-if="isFinished(data)"
+                v-tooltip.top="'Edit'"
+                class="pi pi-pencil hover-icon text-sm"
+                @click="openEdit(data)"
+              />
+              <i
+                v-if="isFinished(data)"
+                v-tooltip.top="'Run again'"
+                class="pi pi-refresh hover-icon text-sm"
+                :class="{ 'pi-spin': rerunningId === data.id }"
+                @click="rerunReport(data.id)"
+              />
+              <i
+                v-if="isFinished(data)"
                 class="pi pi-trash hover-icon text-sm"
                 style="color: var(--p-red-300)"
                 @click="deleteConfirmation(data.id, data.name)"
@@ -169,12 +230,24 @@ defineExpose({ refresh });
             >
               {{ data.name }}
             </span>
+            <span
+              v-if="data.metadata?.Note"
+              v-tooltip.top="data.metadata.Note"
+              class="block truncate text-xs max-w-[9rem] sm:max-w-[16rem] md:max-w-[30rem]"
+              style="color: var(--text-secondary)"
+            >
+              {{ data.metadata.Note }}
+            </span>
           </template>
         </Column>
         <Column field="type" header="Type" />
         <Column field="status" header="Status">
           <template #body="{ data }">
-            <DisplayStatus :status="data.status" />
+            <span
+              v-tooltip.top="data.status === 'failed' ? data.error : undefined"
+            >
+              <DisplayStatus :status="data.status" />
+            </span>
           </template>
         </Column>
         <Column field="created_at" header="Generated">

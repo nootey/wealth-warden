@@ -39,6 +39,8 @@ func (h *AnalyticsHandler) Routes(ap *gin.RouterGroup) {
 	ap.GET("/categories/:id/average", authz.RequireAllMW("view_basic_statistics"), h.GetYearlyAverageForCategory)
 	ap.GET("/reports", authz.RequireAllMW("view_basic_statistics"), h.ListReports)
 	ap.POST("/reports/category", authz.RequireAllMW("view_basic_statistics"), h.GenerateCategoryReport)
+	ap.POST("/reports/:id/rerun", authz.RequireAllMW("view_basic_statistics"), h.RerunReport)
+	ap.PUT("/reports/:id", authz.RequireAllMW("manage_data"), h.UpdateReport)
 	ap.GET("/reports/:id/download", authz.RequireAllMW("view_basic_statistics"), h.DownloadReport)
 	ap.DELETE("/reports/:id", authz.RequireAllMW("manage_data"), h.DeleteReport)
 }
@@ -304,6 +306,7 @@ func (h *AnalyticsHandler) GenerateCategoryReport(c *gin.Context) {
 		return
 	}
 
+	req.Name = strings.TrimSpace(req.Name)
 	if err := h.v.ValidateStruct(req); err != nil {
 		_ = c.Error(apperr.Wrap(apperr.Validation, err.Error(), err))
 		return
@@ -320,6 +323,7 @@ func (h *AnalyticsHandler) GenerateCategoryReport(c *gin.Context) {
 	}
 
 	params := models.CategoryReportParams{
+		Name:               req.Name,
 		InflowCategoryIDs:  req.InflowCategoryIDs,
 		OutflowCategoryIDs: req.OutflowCategoryIDs,
 		Years:              req.Years,
@@ -336,6 +340,56 @@ func (h *AnalyticsHandler) GenerateCategoryReport(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, report)
+}
+
+func (h *AnalyticsHandler) RerunReport(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	id, err := utils.ParseID(c, "id")
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	report, err := h.Service.RerunReport(ctx, userID, id)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, report)
+}
+
+func (h *AnalyticsHandler) UpdateReport(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	id, err := utils.ParseID(c, "id")
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	var req models.ReportReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Invalid, "Invalid JSON", err))
+		return
+	}
+
+	req.Name = strings.TrimSpace(req.Name)
+	req.Description = strings.TrimSpace(req.Description)
+	if err := h.v.ValidateStruct(req); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Validation, err.Error(), err))
+		return
+	}
+
+	if err := h.Service.UpdateReport(ctx, userID, id, req); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	utils.SuccessMessage(c, "Record updated", "Success", http.StatusOK)
 }
 
 func (h *AnalyticsHandler) DownloadReport(c *gin.Context) {

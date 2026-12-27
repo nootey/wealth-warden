@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { requiredIf, withMessage } from "@regle/rules";
+import { maxLength, requiredIf, withMessage } from "@regle/rules";
 import { useRegle } from "@regle/core";
 import { useTransactionStore } from "../../../services/stores/transaction_store.ts";
 import { useAnalyticsStore } from "../../../services/stores/analytics_store.ts";
@@ -19,6 +19,7 @@ const accountStore = useAccountStore();
 const toastStore = useToastStore();
 
 const form = reactive({
+  name: "",
   inflowCategories: [] as Category[],
   outflowCategories: [] as Category[],
   selectedYears: [new Date().getFullYear()] as number[],
@@ -49,6 +50,7 @@ watch(
 );
 
 const rules = {
+  name: { maxLength: maxLength(255) },
   selectedYears: {
     required: withMessage(
       requiredIf(() => !form.allTime),
@@ -149,6 +151,7 @@ async function generate() {
   isGenerating.value = true;
   try {
     await analyticsStore.getCategoryReport({
+      name: form.name,
       inflowCategoryIDs: form.inflowCategories.map((c) => c.id as number),
       outflowCategoryIDs: form.outflowCategories.map((c) => c.id as number),
       years: form.selectedYears,
@@ -168,6 +171,19 @@ async function generate() {
 
 <template>
   <div class="w-full flex flex-col gap-4 p-2">
+    <div class="flex flex-row justify-center">
+      <div class="flex flex-col gap-1 w-full max-w-[576px]">
+        <ValidationError :is-required="false" :message="r$.name.$errors[0]">
+          <label>Name</label>
+        </ValidationError>
+        <InputText
+          v-model="form.name"
+          size="small"
+          placeholder="Leave empty for an automatic name"
+        />
+      </div>
+    </div>
+
     <div id="cat-row" class="flex flex-row gap-4 justify-center">
       <div class="flex flex-col gap-1" style="flex: 1; max-width: 280px">
         <ValidationError

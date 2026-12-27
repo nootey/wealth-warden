@@ -615,6 +615,7 @@ type CategoryAverageQuery struct {
 }
 
 type CategoryReportReq struct {
+	Name               string  `json:"name" validate:"max=255"`
 	InflowCategoryIDs  []int64 `json:"inflow_category_ids"`
 	OutflowCategoryIDs []int64 `json:"outflow_category_ids"`
 	Years              []int   `json:"years" validate:"max=10"`
@@ -624,7 +625,15 @@ type CategoryReportReq struct {
 	AccountTypeOnly    bool    `json:"account_type_only"`
 }
 
+type ReportReq struct {
+	Name        string `json:"name" validate:"required,max=255"`
+	Description string `json:"description" validate:"max=500"`
+}
+
 type CategoryReportParams struct {
+	Name string
+	// Note is the user's own text about the report. Description below filters transactions.
+	Note               string
 	InflowCategoryIDs  []int64
 	OutflowCategoryIDs []int64
 	Years              []int
@@ -666,6 +675,10 @@ const (
 	ReportStatusCompleted  ReportStatus = "completed"
 	ReportStatusFailed     ReportStatus = "failed"
 )
+
+func (s ReportStatus) IsFinished() bool {
+	return s == ReportStatusCompleted || s == ReportStatusFailed
+}
 
 type Report struct {
 	ID          int64           `gorm:"primaryKey;autoIncrement" json:"id"`
