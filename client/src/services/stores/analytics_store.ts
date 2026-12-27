@@ -193,6 +193,7 @@ export const useAnalyticsStore = defineStore("analytics", {
     },
 
     async getCategoryReport(params: {
+      name?: string;
       inflowCategoryIDs: number[];
       outflowCategoryIDs: number[];
       years: number[];
@@ -204,6 +205,7 @@ export const useAnalyticsStore = defineStore("analytics", {
       const response = await apiClient.post(
         `${this.apiPrefix}/reports/category`,
         {
+          name: params.name?.trim() ?? "",
           inflow_category_ids: params.inflowCategoryIDs,
           outflow_category_ids: params.outflowCategoryIDs,
           years: params.years,
@@ -212,6 +214,13 @@ export const useAnalyticsStore = defineStore("analytics", {
           account_id: params.accountID ?? null,
           account_type_only: params.accountTypeOnly ?? false,
         },
+      );
+      return response.data;
+    },
+
+    async rerunReport(id: number) {
+      const response = await apiClient.post(
+        `${this.apiPrefix}/reports/${id}/rerun`,
       );
       return response.data;
     },

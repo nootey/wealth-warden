@@ -35,6 +35,8 @@ type AnalyticsServiceInterface interface {
 	GetYearInReview(ctx context.Context, userID int64, year int, checkingOnly bool) (*models.YearInReview, error)
 	GetYearlyAverageForCategory(ctx context.Context, userID int64, accountID int64, categoryID int64, isGroup bool) (float64, error)
 	GenerateCategoryReport(ctx context.Context, userID int64, params models.CategoryReportParams) (*models.Report, error)
+	RerunReport(ctx context.Context, userID, id int64) (*models.Report, error)
+	UpdateReport(ctx context.Context, userID, id int64, req models.ReportReq) error
 	FindReportByID(ctx context.Context, id, userID int64) (*models.Report, error)
 	DownloadReport(ctx context.Context, id, userID int64) ([]byte, string, error)
 	ListReportsPaginated(ctx context.Context, userID int64, p utils.PaginationParams) ([]models.Report, *utils.Paginator, error)
@@ -1732,10 +1734,10 @@ func (s *AnalyticsService) GenerateCategoryReport(
 		return nil, apperr.New(apperr.Validation, "at least one primary category is required when secondary categories are selected")
 	}
 
-	var name string
-	if params.AllTime {
+	name := params.Name
+	if name == "" && params.AllTime {
 		name = "Category Report - All Time"
-	} else {
+	} else if name == "" {
 		yearStrs := make([]string, len(params.Years))
 		for i, y := range params.Years {
 			yearStrs[i] = strconv.Itoa(y)
@@ -1771,6 +1773,62 @@ func (s *AnalyticsService) GenerateCategoryReport(
 	}
 
 	return record, nil
+}
+
+func (s *AnalyticsService) RerunReport(ctx context.Context, userID, id int64) (*models.Report, error) {
+	report, err := s.repo.FindReportByID(ctx, nil, id, userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperr.New(apperr.NotFound, "report not found")
+		}
+		return nil, err
+	}
+
+	if !report.Status.IsFinished() {
+		return nil, apperr.New(apperr.Conflict, "report is still being generated")
+	}
+
+	var params models.CategoryReportParams
+	if err := json.Unmarshal(report.Metadata, &params); err != nil {
+		return nil, err
+	}
+
+	return s.GenerateCategoryReport(ctx, userID, params)
+}
+
+func (s *AnalyticsService) UpdateReport(ctx context.Context, userID, id int64, req models.ReportReq) error {
+	report, err := s.repo.FindReportByID(ctx, nil, id, userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperr.New(apperr.NotFound, "report not found")
+		}
+		return err
+	}
+
+	// The job writes the name when it completes, so an earlier rename would be lost.
+	if !report.Status.IsFinished() {
+		return apperr.New(apperr.Conflict, "report is still being generated")
+	}
+
+	var params models.CategoryReportParams
+	if err := json.Unmarshal(report.Metadata, &params); err != nil {
+		return err
+	}
+	params.Note = req.Description
+	// An unchanged generated name must stay generated, or its timestamp would carry into reruns.
+	if req.Name != report.Name {
+		params.Name = req.Name
+	}
+
+	metadata, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+
+	return s.repo.UpdateReport(ctx, nil, id, map[string]interface{}{
+		"name":     req.Name,
+		"metadata": metadata,
+	})
 }
 
 func (s *AnalyticsService) MarkReportProcessing(ctx context.Context, reportID int64) error {

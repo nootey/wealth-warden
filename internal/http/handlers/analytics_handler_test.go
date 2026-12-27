@@ -5,10 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/http/handlers"
 	"wealth-warden/internal/middleware"
+	"wealth-warden/internal/models"
 	"wealth-warden/mocks"
 	"wealth-warden/pkg/validators"
 
@@ -40,6 +42,7 @@ func (suite *AnalyticsHandlerTestSuite) SetupTest() {
 	})
 
 	suite.router.GET("/reports/:id/download", suite.handler.DownloadReport)
+	suite.router.PUT("/reports/:id", suite.handler.UpdateReport)
 	suite.router.GET("/networth", suite.handler.NetWorthChart)
 	suite.router.GET("/cashflow", suite.handler.GetYearlyCashFlowBreakdown)
 	suite.router.GET("/categories", suite.handler.GetMonthlyCategoryBreakdown)
@@ -80,6 +83,32 @@ func (suite *AnalyticsHandlerTestSuite) TestDownloadReport_MissingFileHidesPath(
 	var response map[string]any
 	suite.Require().NoError(json.Unmarshal(w.Body.Bytes(), &response))
 	suite.Equal(apperr.GenericMessage, response["message"])
+}
+
+func (suite *AnalyticsHandlerTestSuite) updateReport(name, description string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodPut, "/reports/7", strings.NewReader(`{"name":"`+name+`","description":"`+description+`"}`))
+	suite.router.ServeHTTP(w, req)
+	return w
+}
+
+func (suite *AnalyticsHandlerTestSuite) TestUpdateReport_TrimsInput() {
+	suite.mockService.On("UpdateReport", mock.Anything, int64(123), int64(7), models.ReportReq{Name: "Rent", Description: "note"}).Return(nil)
+
+	suite.Equal(http.StatusOK, suite.updateReport("  Rent ", " note ").Code)
+}
+
+func (suite *AnalyticsHandlerTestSuite) TestUpdateReport_InvalidInput() {
+	cases := map[string][2]string{
+		"blank name":           {"   ", ""},
+		"too long name":        {strings.Repeat("a", 256), ""},
+		"too long description": {"Rent", strings.Repeat("a", 501)},
+	}
+	for name, input := range cases {
+		suite.Run(name, func() {
+			suite.Equal(http.StatusUnprocessableEntity, suite.updateReport(input[0], input[1]).Code)
+		})
+	}
 }
 
 func (suite *AnalyticsHandlerTestSuite) TestNetWorthChart_BadAccountParam() {

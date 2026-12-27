@@ -4,6 +4,7 @@ package services_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -147,6 +148,104 @@ func (s *AnalyticsServiceTestSuite) TestGenerateCategoryReport_NameFromYears() {
 	s.Require().NoError(err)
 	s.Contains(report.Name, "2023")
 	s.Contains(report.Name, "2024")
+}
+
+func (s *AnalyticsServiceTestSuite) TestGenerateCategoryReport_UsesChosenName() {
+	svc := s.TC.App.AnalyticsService
+	report, err := svc.GenerateCategoryReport(s.Ctx, 1, models.CategoryReportParams{
+		Name:              "Salary history",
+		InflowCategoryIDs: []int64{1},
+		AllTime:           true,
+	})
+	s.Require().NoError(err)
+	s.Equal("Salary history", report.Name)
+}
+
+func (s *AnalyticsServiceTestSuite) TestUpdateReport_KeepsSettingsAndCarriesIntoRerun() {
+	svc := s.TC.App.AnalyticsService
+	userID := int64(1)
+
+	report, err := svc.GenerateCategoryReport(s.Ctx, userID, models.CategoryReportParams{
+		InflowCategoryIDs: []int64{1},
+		Years:             []int{2024},
+		Description:       "rent",
+	})
+	s.Require().NoError(err)
+	s.Require().NoError(svc.MarkReportFailed(s.Ctx, report.ID, "failed"))
+
+	s.Require().NoError(svc.UpdateReport(s.Ctx, userID, report.ID, models.ReportReq{Name: "Rent 2024", Description: "For the landlord"}))
+
+	renamed, err := svc.FindReportByID(s.Ctx, report.ID, userID)
+	s.Require().NoError(err)
+	s.Equal("Rent 2024", renamed.Name)
+
+	rerun, err := svc.RerunReport(s.Ctx, userID, report.ID)
+	s.Require().NoError(err)
+	s.NotEqual(report.ID, rerun.ID)
+	s.Equal("Rent 2024", rerun.Name)
+	s.Equal(models.ReportStatusPending, rerun.Status)
+
+	var params models.CategoryReportParams
+	s.Require().NoError(json.Unmarshal(rerun.Metadata, &params))
+	s.Equal(models.CategoryReportParams{
+		Name:              "Rent 2024",
+		Note:              "For the landlord",
+		InflowCategoryIDs: []int64{1},
+		Years:             []int{2024},
+		Description:       "rent",
+	}, params)
+}
+
+// saving the generated name back must not freeze its timestamp into later reruns
+func (s *AnalyticsServiceTestSuite) TestUpdateReport_SameNameStaysGenerated() {
+	svc := s.TC.App.AnalyticsService
+	userID := int64(1)
+
+	report, err := svc.GenerateCategoryReport(s.Ctx, userID, models.CategoryReportParams{
+		InflowCategoryIDs: []int64{1},
+		Years:             []int{2024},
+	})
+	s.Require().NoError(err)
+	s.Require().NoError(svc.MarkReportFailed(s.Ctx, report.ID, "failed"))
+	s.Require().NoError(svc.UpdateReport(s.Ctx, userID, report.ID, models.ReportReq{Name: report.Name, Description: "note"}))
+
+	found, err := svc.FindReportByID(s.Ctx, report.ID, userID)
+	s.Require().NoError(err)
+	var params models.CategoryReportParams
+	s.Require().NoError(json.Unmarshal(found.Metadata, &params))
+	s.Empty(params.Name)
+	s.Equal("note", params.Note)
+}
+
+func (s *AnalyticsServiceTestSuite) TestUpdateAndRerunReport_Rejections() {
+	svc := s.TC.App.AnalyticsService
+	userID := int64(1)
+
+	report, err := svc.GenerateCategoryReport(s.Ctx, userID, models.CategoryReportParams{
+		InflowCategoryIDs: []int64{1},
+		Years:             []int{2024},
+	})
+	s.Require().NoError(err)
+
+	cases := map[string]struct {
+		userID int64
+		kind   apperr.Kind
+	}{
+		"still pending": {userID, apperr.Conflict},
+		"other user":    {99999, apperr.NotFound},
+	}
+	for name, tc := range cases {
+		s.Run(name, func() {
+			var appErr *apperr.Error
+
+			s.Require().ErrorAs(svc.UpdateReport(s.Ctx, tc.userID, report.ID, models.ReportReq{Name: "x"}), &appErr)
+			s.Equal(tc.kind, appErr.Kind)
+
+			_, err := svc.RerunReport(s.Ctx, tc.userID, report.ID)
+			s.Require().ErrorAs(err, &appErr)
+			s.Equal(tc.kind, appErr.Kind)
+		})
+	}
 }
 
 func (s *AnalyticsServiceTestSuite) TestListReportsPaginated_EmptyForUnknownUser() {

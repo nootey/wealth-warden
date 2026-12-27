@@ -1898,3 +1898,146 @@ func (_c *MockAnalyticsServiceInterface_MarkReportProcessing_Call) RunAndReturn(
 	_c.Call.Return(run)
 	return _c
 }
+
+// RerunReport provides a mock function for the type MockAnalyticsServiceInterface
+func (_mock *MockAnalyticsServiceInterface) RerunReport(ctx context.Context, userID int64, id int64) (*models.Report, error) {
+	ret := _mock.Called(ctx, userID, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RerunReport")
+	}
+
+	var r0 *models.Report
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64) (*models.Report, error)); ok {
+		return returnFunc(ctx, userID, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64) *models.Report); ok {
+		r0 = returnFunc(ctx, userID, id)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.Report)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, int64) error); ok {
+		r1 = returnFunc(ctx, userID, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAnalyticsServiceInterface_RerunReport_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RerunReport'
+type MockAnalyticsServiceInterface_RerunReport_Call struct {
+	*mock.Call
+}
+
+// RerunReport is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - id int64
+func (_e *MockAnalyticsServiceInterface_Expecter) RerunReport(ctx any, userID any, id any) *MockAnalyticsServiceInterface_RerunReport_Call {
+	return &MockAnalyticsServiceInterface_RerunReport_Call{Call: _e.mock.On("RerunReport", ctx, userID, id)}
+}
+
+func (_c *MockAnalyticsServiceInterface_RerunReport_Call) Run(run func(ctx context.Context, userID int64, id int64)) *MockAnalyticsServiceInterface_RerunReport_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_RerunReport_Call) Return(report *models.Report, err error) *MockAnalyticsServiceInterface_RerunReport_Call {
+	_c.Call.Return(report, err)
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_RerunReport_Call) RunAndReturn(run func(ctx context.Context, userID int64, id int64) (*models.Report, error)) *MockAnalyticsServiceInterface_RerunReport_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateReport provides a mock function for the type MockAnalyticsServiceInterface
+func (_mock *MockAnalyticsServiceInterface) UpdateReport(ctx context.Context, userID int64, id int64, req models.ReportReq) error {
+	ret := _mock.Called(ctx, userID, id, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateReport")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64, models.ReportReq) error); ok {
+		r0 = returnFunc(ctx, userID, id, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockAnalyticsServiceInterface_UpdateReport_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateReport'
+type MockAnalyticsServiceInterface_UpdateReport_Call struct {
+	*mock.Call
+}
+
+// UpdateReport is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - id int64
+//   - req models.ReportReq
+func (_e *MockAnalyticsServiceInterface_Expecter) UpdateReport(ctx any, userID any, id any, req any) *MockAnalyticsServiceInterface_UpdateReport_Call {
+	return &MockAnalyticsServiceInterface_UpdateReport_Call{Call: _e.mock.On("UpdateReport", ctx, userID, id, req)}
+}
+
+func (_c *MockAnalyticsServiceInterface_UpdateReport_Call) Run(run func(ctx context.Context, userID int64, id int64, req models.ReportReq)) *MockAnalyticsServiceInterface_UpdateReport_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 models.ReportReq
+		if args[3] != nil {
+			arg3 = args[3].(models.ReportReq)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_UpdateReport_Call) Return(err error) *MockAnalyticsServiceInterface_UpdateReport_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_UpdateReport_Call) RunAndReturn(run func(ctx context.Context, userID int64, id int64, req models.ReportReq) error) *MockAnalyticsServiceInterface_UpdateReport_Call {
+	_c.Call.Return(run)
+	return _c
+}

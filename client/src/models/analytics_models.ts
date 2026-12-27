@@ -174,13 +174,25 @@ export interface CategoryFlow {
 
 export type ReportStatus = "pending" | "processing" | "completed" | "failed";
 
+export interface CategoryReportSettings {
+  Name?: string;
+  Note?: string;
+  InflowCategoryIDs: number[] | null;
+  OutflowCategoryIDs: number[] | null;
+  Years: number[] | null;
+  Description: string;
+  AllTime: boolean;
+  AccountID: number | null;
+  AccountTypeOnly: boolean;
+}
+
 export interface Report {
   id: number;
   user_id: number;
   name: string;
   type: string;
   status: ReportStatus;
-  metadata?: unknown;
+  metadata?: CategoryReportSettings | null;
   error?: string | null;
   created_at: string;
   updated_at: string;
