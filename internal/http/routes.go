@@ -75,6 +75,7 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 	{
 		authHandler.PublicRoutes(public.Group("/auth"))
 		userHandler.PublicRoutes(public.Group("/users"))
+		receiptScanHandler.PublicRoutes(public.Group("/receipt-scans"))
 	}
 
 	authHandler.Routes(authenticated.Group("/auth"))

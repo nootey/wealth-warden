@@ -157,8 +157,8 @@ async function testConnection() {
         </div>
 
         <span v-if="!settings.available" class="text-sm text-loss">
-          The server has no encryption key. Set ENCRYPTION_KEY to use receipt
-          scanning.
+          The server needs ENCRYPTION_KEY and RECEIPT_SCANNING_WEBHOOK_SECRET
+          for receipt scanning.
         </span>
         <span v-else-if="!settings.url_set" class="text-sm text-loss">
           An admin must set the provider URL first.

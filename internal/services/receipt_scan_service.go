@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,7 +31,9 @@ const (
 	// One read can take 12 minutes in lite mode, and other jobs can wait before it.
 	receiptScanTimeLimit  = 30 * time.Minute
 	receiptScanRetryDelay = 30 * time.Second
-	maxReceiptItems       = 200
+	// invoicr sends a webhook at most once, so a scan also looks for its result after this time.
+	receiptScanFallback = 15 * time.Minute
+	maxReceiptItems     = 200
 )
 
 var (
@@ -38,6 +41,7 @@ var (
 	ErrReceiptScanChanged    = apperr.New(apperr.Conflict, "The scan is not in a state that allows this action")
 	ErrReceiptScanDisabled   = apperr.New(apperr.Conflict, "Receipt scanning is turned off in the settings")
 	ErrReceiptScanNotSetUp   = apperr.New(apperr.Conflict, "Receipt scanning needs a URL and an API key in the settings")
+	ErrReceiptScanNoSecret   = apperr.New(apperr.Conflict, "Receipt scanning is not set up on this server")
 	ErrReceiptScanBadPhoto   = apperr.New(apperr.Validation, "The photo must be a JPG, PNG or WebP image")
 	ErrReceiptScanPhotoSize  = apperr.New(apperr.Validation, "The photo is larger than 15 MB")
 	ErrReceiptScanBadCipher  = apperr.New(apperr.Conflict, "The saved API key cannot be read, enter it again in the settings")
@@ -59,6 +63,7 @@ type ReceiptScanServiceInterface interface {
 	RetryReceiptScan(ctx context.Context, userID, id int64) error
 	RejectReceiptScan(ctx context.Context, userID, id int64) error
 	ConfirmReceiptScan(ctx context.Context, userID, id int64, req *models.ReceiptScanConfirmReq) ([]int64, error)
+	HandleReceiptScanWebhook(ctx context.Context, header http.Header, body []byte) error
 }
 
 // The insert holds the balance lock, the limit and goal checks and the balance rebuild. A copy of
@@ -260,7 +265,43 @@ func (s *ReceiptScanService) RejectReceiptScan(ctx context.Context, userID, id i
 	if !updated {
 		return ErrReceiptScanChanged
 	}
+	// Removes the job from invoicr now. Otherwise it blocks the next photo until the fallback runs.
+	if scan.Status == models.ReceiptScanProcessing {
+		if err := s.dispatchStep(ctx, *scan); err != nil {
+			s.logger.Warn("rejected receipt scan stays at the provider until the next check", zap.Int64("scan_id", id), zap.Error(err))
+		}
+	}
 	s.notify(userID, id)
+	return nil
+}
+
+func (s *ReceiptScanService) HandleReceiptScanWebhook(ctx context.Context, header http.Header, body []byte) error {
+	if s.cfg.ReceiptScanningWebhookSecret == "" {
+		return ErrReceiptScanNoSecret
+	}
+	jobID, err := invoicr.ReadWebhook(s.cfg.ReceiptScanningWebhookSecret, header, body)
+	if err != nil {
+		if errors.Is(err, invoicr.ErrBadSignature) {
+			return apperr.Wrap(apperr.Unauthorized, "The signature is not valid", err)
+		}
+		return apperr.Wrap(apperr.Invalid, "The webhook is not valid", err)
+	}
+
+	scan, err := s.repo.FindReceiptScanByJobID(ctx, nil, jobID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// The webhook can arrive before the submit has saved the job id, and invoicr sends again
+			// only after HTTP 503.
+			return apperr.New(apperr.Unavailable, "No scan has this job yet")
+		}
+		return apperr.Wrap(apperr.Unavailable, "The scan could not be read", err)
+	}
+	if !slices.Contains(receiptScanActive, scan.Status) {
+		return nil
+	}
+	if err := s.dispatchStep(ctx, scan); err != nil {
+		return apperr.Wrap(apperr.Unavailable, "The scan could not continue", err)
+	}
 	return nil
 }
 
@@ -494,8 +535,10 @@ func (s *ReceiptScanService) ProcessReceiptScan(ctx context.Context, userID, id 
 	if scan.Status != models.ReceiptScanQueued && scan.Status != models.ReceiptScanProcessing {
 		return 0, s.deleteRemote(ctx, scan)
 	}
-	if time.Since(scan.StartedAt) > receiptScanTimeLimit {
-		return 0, s.fail(ctx, scan, fmt.Sprintf("The provider did not finish within %.0f minutes", receiptScanTimeLimit.Minutes()))
+	expired := time.Since(scan.StartedAt) > receiptScanTimeLimit
+	timeoutMessage := fmt.Sprintf("The provider did not finish within %.0f minutes", receiptScanTimeLimit.Minutes())
+	if expired && scan.ProviderJobID == nil {
+		return 0, s.fail(ctx, scan, timeoutMessage)
 	}
 
 	client, err := s.client(ctx, userID)
@@ -510,14 +553,17 @@ func (s *ReceiptScanService) ProcessReceiptScan(ctx context.Context, userID, id 
 		return s.submit(ctx, client, scan)
 	}
 
-	result, raw, wait, err := client.Result(ctx, *scan.ProviderJobID)
-	if errors.Is(err, invoicr.ErrNotFinished) {
-		return wait, nil
+	// A result that waits in invoicr still counts after the time limit: its webhook was lost.
+	result, raw, err := client.Result(ctx, *scan.ProviderJobID)
+	switch {
+	case err == nil:
+		return 0, s.finish(ctx, scan, result, raw)
+	case expired && ctx.Err() == nil:
+		return 0, s.fail(ctx, scan, timeoutMessage)
+	case errors.Is(err, invoicr.ErrNotFinished):
+		return receiptScanFallback, nil
 	}
-	if err != nil {
-		return s.waitOrFail(ctx, scan, err)
-	}
-	return 0, s.finish(ctx, scan, result, raw)
+	return s.waitOrFail(ctx, scan, err)
 }
 
 // FailReceiptScan ends a scan whose job has no attempts left, so it does not stay active forever.
@@ -545,7 +591,7 @@ func (s *ReceiptScanService) submit(ctx context.Context, client *invoicr.Client,
 		return 0, err
 	}
 
-	jobID, wait, err := client.Submit(ctx, scan.IdempotencyKey, invoicr.Photo{
+	jobID, err := client.Submit(ctx, scan.IdempotencyKey, invoicr.Photo{
 		Name: scan.PhotoName, ContentType: scan.PhotoType, Data: photo,
 	}, categories)
 	if err != nil {
@@ -565,7 +611,7 @@ func (s *ReceiptScanService) submit(ctx context.Context, client *invoicr.Client,
 		return 0, client.Delete(ctx, jobID)
 	}
 	s.notify(scan.UserID, scan.ID)
-	return wait, nil
+	return receiptScanFallback, nil
 }
 
 // waitOrFail tries again later if that can help. The time limit of the scan ends the tries.
@@ -920,6 +966,9 @@ func (s *ReceiptScanService) requireEnabled(ctx context.Context, userID int64) e
 	if !settings.ReceiptScanEnabled {
 		return ErrReceiptScanDisabled
 	}
+	if s.cfg.ReceiptScanningWebhookSecret == "" {
+		return ErrReceiptScanNoSecret
+	}
 	_, err = s.client(ctx, userID)
 	return err
 }
@@ -963,10 +1012,7 @@ func (s *ReceiptScanService) scanCategories(ctx context.Context, userID int64) (
 }
 
 func (s *ReceiptScanService) dispatchScan(ctx context.Context, scan models.ReceiptScan) error {
-	err := s.jobDispatcher.Dispatch(ctx, jobqueue.ReceiptScanArgs{
-		ScanID: scan.ID, UserID: scan.UserID, Attempt: scan.IdempotencyKey,
-	})
-	if err != nil {
+	if err := s.dispatchStep(ctx, scan); err != nil {
 		if failErr := s.fail(ctx, scan, "The scan could not be started"); failErr != nil {
 			s.logger.Error("failed to mark receipt scan as failed", zap.Int64("scan_id", scan.ID), zap.Error(failErr))
 		}
@@ -974,6 +1020,12 @@ func (s *ReceiptScanService) dispatchScan(ctx context.Context, scan models.Recei
 	}
 	s.notify(scan.UserID, scan.ID)
 	return nil
+}
+
+func (s *ReceiptScanService) dispatchStep(ctx context.Context, scan models.ReceiptScan) error {
+	return s.jobDispatcher.Dispatch(ctx, jobqueue.ReceiptScanArgs{
+		ScanID: scan.ID, UserID: scan.UserID, Attempt: scan.IdempotencyKey,
+	})
 }
 
 func (s *ReceiptScanService) notify(userID, id int64) {

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/http/handlers"
 	"wealth-warden/internal/middleware"
 	"wealth-warden/internal/services"
@@ -42,6 +43,7 @@ func (suite *ReceiptScanHandlerTestSuite) SetupTest() {
 		c.Next()
 	})
 	suite.router.POST("/receipt-scans", handler.StartReceiptScan)
+	handler.PublicRoutes(suite.router.Group("/receipt-scans"))
 	suite.router.GET("/receipt-scans/:id/photo", handler.GetReceiptScanPhoto)
 	suite.router.POST("/receipt-scans/:id/confirm", handler.ConfirmReceiptScan)
 }
@@ -76,6 +78,24 @@ func (suite *ReceiptScanHandlerTestSuite) TestStartReceiptScan() {
 	w = suite.upload("photo", invoicr.MaxPhotoBytes+1<<20)
 	suite.Equal(http.StatusUnprocessableEntity, w.Code)
 	suite.Contains(w.Body.String(), services.ErrReceiptScanPhotoSize.Message)
+}
+
+func (suite *ReceiptScanHandlerTestSuite) TestReceiveWebhook() {
+	send := func(body string) int {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/receipt-scans/webhook", strings.NewReader(body))
+		req.Header.Set("Webhook-Id", "dlv-1")
+		suite.router.ServeHTTP(w, req)
+		return w.Code
+	}
+	signed := mock.MatchedBy(func(h http.Header) bool { return h.Get("Webhook-Id") == "dlv-1" })
+	suite.mockService.On("HandleReceiptScanWebhook", mock.Anything, signed, []byte("known")).Return(nil).Once()
+	suite.mockService.On("HandleReceiptScanWebhook", mock.Anything, signed, []byte("unknown")).
+		Return(apperr.New(apperr.Unavailable, "not yet")).Once()
+
+	suite.Equal(http.StatusNoContent, send("known"))
+	suite.Equal(http.StatusServiceUnavailable, send("unknown"))
+	suite.Equal(http.StatusBadRequest, send(strings.Repeat("x", invoicr.MaxWebhookBytes+1)))
 }
 
 func (suite *ReceiptScanHandlerTestSuite) TestPhotoIsNotCachedOrSniffed() {

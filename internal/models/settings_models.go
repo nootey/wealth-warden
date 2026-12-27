@@ -72,7 +72,7 @@ type PreferenceSettingsReq struct {
 }
 
 type ReceiptScanSettings struct {
-	Available     bool   `json:"available"` // the server has an encryption key
+	Available     bool   `json:"available"` // the server has an encryption key and a webhook secret
 	URLSet        bool   `json:"url_set"`
 	Enabled       bool   `json:"enabled"`
 	HasAPIKey     bool   `json:"has_api_key"`

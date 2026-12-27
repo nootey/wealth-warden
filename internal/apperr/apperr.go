@@ -18,6 +18,7 @@ const (
 	Forbidden
 	NotFound
 	Conflict
+	Unavailable
 )
 
 var statuses = map[Kind]int{
@@ -28,6 +29,7 @@ var statuses = map[Kind]int{
 	Forbidden:    http.StatusForbidden,
 	NotFound:     http.StatusNotFound,
 	Conflict:     http.StatusConflict,
+	Unavailable:  http.StatusServiceUnavailable,
 }
 
 type Error struct {

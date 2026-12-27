@@ -16,6 +16,7 @@ type ReceiptScanRepositoryInterface interface {
 	FindReceiptScans(ctx context.Context, tx *gorm.DB, userID int64, ks utils.Keyset) ([]models.ReceiptScan, error)
 	CountReceiptScans(ctx context.Context, tx *gorm.DB, userID int64) (int64, error)
 	FindReceiptScanByID(ctx context.Context, tx *gorm.DB, ID, userID int64) (models.ReceiptScan, error)
+	FindReceiptScanByJobID(ctx context.Context, tx *gorm.DB, jobID string) (models.ReceiptScan, error)
 	LockReceiptScan(ctx context.Context, tx *gorm.DB, ID, userID int64) (models.ReceiptScan, error)
 	InsertReceiptScan(ctx context.Context, tx *gorm.DB, newRecord *models.ReceiptScan) (int64, error)
 	UpdateReceiptScan(ctx context.Context, tx *gorm.DB, record models.ReceiptScan, from []models.ReceiptScanStatus, updates map[string]any) (bool, error)
@@ -87,6 +88,18 @@ func (r *ReceiptScanRepository) FindReceiptScanByID(ctx context.Context, tx *gor
 	err := db.
 		Preload("Items", func(q *gorm.DB) *gorm.DB { return q.Order("position, id") }).
 		Where("id = ? AND user_id = ?", ID, userID).First(&record).Error
+	return record, err
+}
+
+func (r *ReceiptScanRepository) FindReceiptScanByJobID(ctx context.Context, tx *gorm.DB, jobID string) (models.ReceiptScan, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	var record models.ReceiptScan
+	err := db.Omit("result", "categories").Where("provider_job_id = ?", jobID).First(&record).Error
 	return record, err
 }
 

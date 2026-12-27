@@ -35,11 +35,23 @@ const (
 	defaultRetryAfter = 5 * time.Second
 )
 
-var ErrNotFinished = errors.New("the job is not finished")
+var (
+	ErrNotFinished = errors.New("the job is not finished")
+	ErrNoChannel   = fmt.Errorf("invoicr has no webhook channel %q", WebhookChannel)
+)
 
 type Category struct {
 	ID   string `json:"id"`
 	Path string `json:"path"`
+}
+
+type channel struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+}
+
+type channelList struct {
+	Channels []channel `json:"channels"`
 }
 
 type Photo struct {
@@ -91,6 +103,9 @@ func (e *Error) Error() string {
 
 // ErrorMessage explains an error to the user.
 func ErrorMessage(err error) string {
+	if errors.Is(err, ErrNoChannel) {
+		return ErrNoChannel.Error() + " in channels.yaml"
+	}
 	var apiErr *Error
 	if !errors.As(err, &apiErr) {
 		return "invoicr does not answer at the configured URL"
@@ -125,23 +140,31 @@ func NewClient(baseURL, apiKey string) *Client {
 	}
 }
 
-// Check tests the URL and the key. The readiness endpoint needs no key, so this asks for a job
-// that does not exist.
+// Check tests the URL, the key and that invoicr has the channel for the results.
 func (c *Client) Check(ctx context.Context) error {
-	resp, body, err := c.do(ctx, http.MethodGet, "/v1/jobs/connection-test", nil, nil)
+	resp, body, err := c.do(ctx, http.MethodGet, "/v1/channels", nil, nil)
 	if err != nil {
 		return err
 	}
-	apiErr := newError(resp, body)
-	if resp.StatusCode == http.StatusNotFound && apiErr.Code == "not_found" {
-		return nil
+	if resp.StatusCode != http.StatusOK {
+		return newError(resp, body)
 	}
-	return apiErr
+
+	var list channelList
+	if err := json.Unmarshal(body, &list); err != nil {
+		return fmt.Errorf("invoicr returned an invalid list of channels: %w", err)
+	}
+	for _, ch := range list.Channels {
+		if ch.ID == WebhookChannel && ch.Type == "webhook" {
+			return nil
+		}
+	}
+	return ErrNoChannel
 }
 
 // Submit returns the job id. The same idempotency key with the same photo and categories returns
 // the first job again.
-func (c *Client) Submit(ctx context.Context, idempotencyKey string, photo Photo, categories []Category) (string, time.Duration, error) {
+func (c *Client) Submit(ctx context.Context, idempotencyKey string, photo Photo, categories []Category) (string, error) {
 	var form bytes.Buffer
 	w := multipart.NewWriter(&form)
 
@@ -150,10 +173,10 @@ func (c *Client) Submit(ctx context.Context, idempotencyKey string, photo Photo,
 		"Content-Type":        {photo.ContentType},
 	})
 	if err != nil {
-		return "", 0, err
+		return "", err
 	}
 	if _, err := file.Write(photo.Data); err != nil {
-		return "", 0, err
+		return "", err
 	}
 
 	if len(categories) > 0 {
@@ -162,16 +185,19 @@ func (c *Client) Submit(ctx context.Context, idempotencyKey string, photo Photo,
 			"Content-Type":        {"application/json"},
 		})
 		if err != nil {
-			return "", 0, err
+			return "", err
 		}
 		if err := json.NewEncoder(classify).Encode(map[string]any{
 			"taxonomy": map[string]any{"type": "custom", "categories": categories},
 		}); err != nil {
-			return "", 0, err
+			return "", err
 		}
 	}
+	if err := w.WriteField("channels", `[{"id":"`+WebhookChannel+`"}]`); err != nil {
+		return "", err
+	}
 	if err := w.Close(); err != nil {
-		return "", 0, err
+		return "", err
 	}
 
 	resp, body, err := c.do(ctx, http.MethodPost, "/v1/extract", &form, map[string]string{
@@ -179,43 +205,43 @@ func (c *Client) Submit(ctx context.Context, idempotencyKey string, photo Photo,
 		"Idempotency-Key": idempotencyKey,
 	})
 	if err != nil {
-		return "", 0, err
+		return "", err
 	}
 	if resp.StatusCode != http.StatusAccepted {
-		return "", 0, newError(resp, body)
+		return "", newError(resp, body)
 	}
 
 	var job struct {
 		ID string `json:"job_id"`
 	}
 	if err := json.Unmarshal(body, &job); err != nil {
-		return "", 0, fmt.Errorf("invoicr returned an invalid job: %w", err)
+		return "", fmt.Errorf("invoicr returned an invalid job: %w", err)
 	}
 	if job.ID == "" {
-		return "", 0, errors.New("invoicr returned no job id")
+		return "", errors.New("invoicr returned no job id")
 	}
-	return job.ID, retryAfter(resp), nil
+	return job.ID, nil
 }
 
-// Result returns ErrNotFinished with the time to wait while the job runs.
-func (c *Client) Result(ctx context.Context, jobID string) (*Result, json.RawMessage, time.Duration, error) {
+// Result returns ErrNotFinished while the job runs.
+func (c *Client) Result(ctx context.Context, jobID string) (*Result, json.RawMessage, error) {
 	resp, body, err := c.do(ctx, http.MethodGet, "/v1/jobs/"+url.PathEscape(jobID)+"/result", nil, nil)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, err
 	}
 	switch resp.StatusCode {
 	case http.StatusAccepted:
-		return nil, nil, retryAfter(resp), ErrNotFinished
+		return nil, nil, ErrNotFinished
 	case http.StatusOK:
 	default:
-		return nil, nil, 0, newError(resp, body)
+		return nil, nil, newError(resp, body)
 	}
 
 	var result Result
 	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, nil, 0, fmt.Errorf("invoicr returned an invalid result: %w", err)
+		return nil, nil, fmt.Errorf("invoicr returned an invalid result: %w", err)
 	}
-	return &result, body, 0, nil
+	return &result, body, nil
 }
 
 // Delete also succeeds if the job is already gone.

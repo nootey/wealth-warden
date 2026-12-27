@@ -41,6 +41,10 @@ func (h *ReceiptScanHandler) Routes(apiGroup *gin.RouterGroup) {
 	apiGroup.POST("/:id/retry", authz.RequireAllMW("manage_data"), h.RetryReceiptScan)
 }
 
+func (h *ReceiptScanHandler) PublicRoutes(apiGroup *gin.RouterGroup) {
+	apiGroup.POST("/webhook", h.ReceiveWebhook)
+}
+
 func (h *ReceiptScanHandler) GetReceiptScansPaginated(c *gin.Context) {
 	ctx := c.Request.Context()
 	userID := c.GetInt64("user_id")
@@ -134,6 +138,21 @@ func (h *ReceiptScanHandler) StartReceiptScan(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusAccepted, gin.H{"id": id})
+}
+
+func (h *ReceiptScanHandler) ReceiveWebhook(c *gin.Context) {
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, invoicr.MaxWebhookBytes))
+	if err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Invalid, "The webhook could not be read", err))
+		return
+	}
+
+	if err := h.Service.HandleReceiptScanWebhook(c.Request.Context(), c.Request.Header, body); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
 }
 
 func (h *ReceiptScanHandler) ConfirmReceiptScan(c *gin.Context) {
