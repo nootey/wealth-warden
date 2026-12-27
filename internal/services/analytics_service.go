@@ -1772,6 +1772,21 @@ func (s *AnalyticsService) GenerateCategoryReport(
 		return nil, err
 	}
 
+	changes := utils.InitChanges()
+	utils.CompareChanges("", strconv.FormatInt(record.ID, 10), changes, "id")
+	utils.CompareChanges("", record.Name, changes, "name")
+	utils.CompareChanges("", record.Type, changes, "type")
+
+	if err := s.jobDispatcher.Dispatch(ctx, jobqueue.ActivityLogArgs{
+		Event:       "create",
+		Category:    "report",
+		Description: nil,
+		Payload:     changes,
+		Causer:      &userID,
+	}); err != nil {
+		return nil, err
+	}
+
 	return record, nil
 }
 
@@ -1814,6 +1829,14 @@ func (s *AnalyticsService) UpdateReport(ctx context.Context, userID, id int64, r
 	if err := json.Unmarshal(report.Metadata, &params); err != nil {
 		return err
 	}
+
+	changes := utils.InitChanges()
+	utils.CompareChanges(report.Name, req.Name, changes, "name")
+	utils.CompareChanges(params.Note, req.Description, changes, "description")
+	if !changes.HasChanges() {
+		return nil
+	}
+
 	params.Note = req.Description
 	// An unchanged generated name must stay generated, or its timestamp would carry into reruns.
 	if req.Name != report.Name {
@@ -1825,10 +1848,25 @@ func (s *AnalyticsService) UpdateReport(ctx context.Context, userID, id int64, r
 		return err
 	}
 
-	return s.repo.UpdateReport(ctx, nil, id, map[string]interface{}{
+	if err := s.repo.UpdateReport(ctx, nil, id, map[string]interface{}{
 		"name":     req.Name,
 		"metadata": metadata,
-	})
+	}); err != nil {
+		return err
+	}
+
+	changes.Stamp("id", strconv.FormatInt(id, 10))
+	if err := s.jobDispatcher.Dispatch(ctx, jobqueue.ActivityLogArgs{
+		Event:       "update",
+		Category:    "report",
+		Description: nil,
+		Payload:     changes,
+		Causer:      &userID,
+	}); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (s *AnalyticsService) MarkReportProcessing(ctx context.Context, reportID int64) error {
@@ -1914,6 +1952,20 @@ func (s *AnalyticsService) DeleteReport(ctx context.Context, userID, id int64) e
 	// Remove the file only once the row is gone, so a failed commit cannot leave a report without its file.
 	if report.FilePath != nil && *report.FilePath != "" {
 		_ = os.Remove(*report.FilePath)
+	}
+
+	changes := utils.InitChanges()
+	utils.CompareChanges("", strconv.FormatInt(report.ID, 10), changes, "id")
+	utils.CompareChanges(report.Name, "", changes, "name")
+
+	if err := s.jobDispatcher.Dispatch(ctx, jobqueue.ActivityLogArgs{
+		Event:       "delete",
+		Category:    "report",
+		Description: nil,
+		Payload:     changes,
+		Causer:      &userID,
+	}); err != nil {
+		return err
 	}
 
 	return nil

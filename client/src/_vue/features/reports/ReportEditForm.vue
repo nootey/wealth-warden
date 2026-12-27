@@ -10,6 +10,7 @@ import { usePermissions } from "../../../utils/use_permissions.ts";
 import vueHelper from "../../../utils/vue_helper.ts";
 import ValidationError from "../../components/validation/ValidationError.vue";
 import BaseForm from "../../components/base/BaseForm.vue";
+import AuditTrail from "../../components/base/AuditTrail.vue";
 import ShowLoading from "../../components/base/ShowLoading.vue";
 import type { Report } from "../../../models/analytics_models.ts";
 
@@ -166,6 +167,12 @@ async function save() {
         <span class="text-right break-words min-w-0">{{ row.value }}</span>
       </div>
     </div>
+
+    <AuditTrail
+      :record-id="props.report.id"
+      :events="['create', 'update']"
+      :categories="['report']"
+    />
 
     <Button
       class="main-button"
