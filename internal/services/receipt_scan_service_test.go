@@ -337,6 +337,23 @@ func (s *ReceiptScanServiceTestSuite) TestAutoConfirmItems() {
 }
 
 // The user has confirmed the shop before, with another amount.
+func (s *ReceiptScanServiceTestSuite) TestItemReadDifferentlyIsKnown() {
+	confirm := func(name string, category *models.Category) {
+		s.saveSettings(false)
+		s.invoicr.Result = s.withLines("2.85", line{name, "2.85", &s.other})
+		scan := s.read()
+		s.confirmAll(scan, s.itemReq("2.85", part("Bar", "2.85", category, s.items(scan)[0].ID)))
+	}
+	confirm("Sportness plo.bel.kris cok 45g", &s.other)
+	confirm("Sportness plo.bel.kris cok 459", &s.groceries)
+
+	s.saveSettings(true)
+	s.invoicr.Result = s.withLines("1.90", line{"Sportness plo.bel.kris.cok 45g", "1.90", &s.other})
+	scan := s.read()
+	s.Equal(models.ReceiptScanConfirmed, scan.Status)
+	s.Equal(s.groceries.ID, *s.items(scan)[0].CategoryID, "the last confirmed category wins")
+}
+
 func (s *ReceiptScanServiceTestSuite) rememberShop() int64 {
 	return s.confirm(s.read(), s.confirmReq("SPAR center", "99.00", &s.groceries))
 }

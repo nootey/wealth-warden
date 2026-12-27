@@ -34,6 +34,7 @@ const (
 	// invoicr sends a webhook at most once, so a scan also looks for its result after this time.
 	receiptScanFallback = 15 * time.Minute
 	maxReceiptItems     = 200
+	maxKnownItems       = 1000
 )
 
 var (
@@ -818,7 +819,6 @@ func (s *ReceiptScanService) scanItems(ctx context.Context, scan models.ReceiptS
 	}
 
 	sum := decimal.Zero
-	var keys []string
 	for i, line := range result.Invoice.Lines {
 		name := []rune(strings.TrimSpace(line.Name))
 		if line.AmountWithVAT == nil || len(name) == 0 {
@@ -837,7 +837,6 @@ func (s *ReceiptScanService) scanItems(ctx context.Context, scan models.ReceiptS
 			item.CategoryID = scan.CategoryID
 		}
 		items = append(items, item)
-		keys = append(keys, item.NameKey)
 	}
 	if len(items) == 0 || len(items) > maxReceiptItems || !sum.Equal(*scan.Amount) {
 		return nil, false, nil
@@ -864,14 +863,14 @@ func (s *ReceiptScanService) scanItems(ctx context.Context, scan models.ReceiptS
 		return items, false, nil
 	}
 
-	known, err := s.repo.FindItemCategoryIDs(ctx, nil, scan.UserID, *scan.ShopKey, keys)
+	known, err := s.repo.FindKnownReceiptItems(ctx, nil, scan.UserID, *scan.ShopKey, maxKnownItems)
 	if err != nil {
 		return nil, false, err
 	}
 	allKnown = true
 	for i := range items {
-		if id, ok := known[items[i].NameKey]; ok {
-			items[i].CategoryID = &id
+		if id := utils.KnownItemCategory(known, items[i].NameKey); id != nil {
+			items[i].CategoryID = id
 		} else {
 			allKnown = false
 		}
