@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,8 @@ type categoryReportSvc interface {
 	MarkReportCompleted(ctx context.Context, reportID int64, name, filePath string, fileSize int64, completedAt time.Time) error
 	MarkReportFailed(ctx context.Context, reportID int64, reason string) error
 	FetchCategoryReportData(ctx context.Context, userID int64, params models.CategoryReportParams) ([]models.CategoryReportDataRow, error)
+	FetchCategoryReportTransactions(ctx context.Context, userID int64, params models.CategoryReportParams) ([]models.CategoryReportTxn, error)
+	FindReportCategoryNames(ctx context.Context, userID int64, ids []int64) (map[int64]string, error)
 	FindReportAccountScope(ctx context.Context, userID, accountID int64) (*models.ReportAccountScope, error)
 }
 
@@ -88,7 +91,27 @@ func (j *categoryReportRun) run(ctx context.Context) error {
 		return j.fail(ctx, ErrNoCategoryData)
 	}
 
-	data, err := reports.BuildCategoryXLSX(rows, scopeLabel)
+	txns, err := j.analyticsSvc.FetchCategoryReportTransactions(ctx, j.UserID, j.Params)
+	if err != nil {
+		return j.fail(ctx, err)
+	}
+
+	categoryNames, err := j.analyticsSvc.FindReportCategoryNames(ctx, j.UserID, slices.Concat(j.Params.InflowCategoryIDs, j.Params.OutflowCategoryIDs))
+	if err != nil {
+		return j.fail(ctx, err)
+	}
+
+	now := time.Now().UTC()
+	name := j.reportName(now)
+	data, err := reports.BuildCategoryXLSX(reports.CategoryReportInput{
+		Name:          name,
+		Scope:         scopeLabel,
+		GeneratedAt:   now,
+		Params:        j.Params,
+		CategoryNames: categoryNames,
+		Rows:          rows,
+		Transactions:  txns,
+	})
 	if err != nil {
 		return j.fail(ctx, err)
 	}
@@ -98,8 +121,7 @@ func (j *categoryReportRun) run(ctx context.Context) error {
 		return j.fail(ctx, err)
 	}
 
-	now := time.Now().UTC()
-	if err := j.analyticsSvc.MarkReportCompleted(ctx, j.ReportID, j.reportName(now), filePath, int64(len(data)), now); err != nil {
+	if err := j.analyticsSvc.MarkReportCompleted(ctx, j.ReportID, name, filePath, int64(len(data)), now); err != nil {
 		return err
 	}
 

@@ -80,6 +80,14 @@ func (m *mockCategoryReportSvc) FetchCategoryReportData(_ context.Context, _ int
 	return m.fetchRows, m.fetchErr
 }
 
+func (m *mockCategoryReportSvc) FetchCategoryReportTransactions(_ context.Context, _ int64, _ models.CategoryReportParams) ([]models.CategoryReportTxn, error) {
+	return nil, m.fetchErr
+}
+
+func (m *mockCategoryReportSvc) FindReportCategoryNames(_ context.Context, _ int64, _ []int64) (map[int64]string, error) {
+	return map[int64]string{1: "Salary"}, nil
+}
+
 func (m *mockCategoryReportSvc) FindReportAccountScope(_ context.Context, _, _ int64) (*models.ReportAccountScope, error) {
 	if m.scopeErr != nil {
 		return nil, m.scopeErr

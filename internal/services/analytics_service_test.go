@@ -3,15 +3,19 @@
 package services_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
 	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/jobqueue"
 	"wealth-warden/internal/models"
+	"wealth-warden/internal/reports"
 	"wealth-warden/internal/repositories"
 	"wealth-warden/internal/services"
 	"wealth-warden/internal/tests"
@@ -19,6 +23,7 @@ import (
 
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/suite"
+	"github.com/xuri/excelize/v2"
 )
 
 type AnalyticsServiceTestSuite struct {
@@ -269,6 +274,91 @@ func (s *AnalyticsServiceTestSuite) TestReportActivityLogs() {
 		s.Equal(w.old, log.Payload.Old)
 		s.Equal(w.new, log.Payload.New)
 	}
+}
+
+// The listed transactions must add up to the totals, whichever filters are set.
+func (s *AnalyticsServiceTestSuite) TestCategoryReport_TransactionsMatchTotals() {
+	svc := s.TC.App.AnalyticsService
+	userID := int64(1)
+	accID := s.checkingWithIncome(userID, 1)
+
+	var categories []models.Category
+	s.Require().NoError(s.TC.DB.WithContext(s.Ctx).
+		Where("user_id = ? AND parent_id IS NOT NULL AND deleted_at IS NULL", userID).Order("id").Limit(3).Find(&categories).Error)
+	s.Require().Len(categories, 3)
+
+	insert := func(category int, year int, amount int64, description string) {
+		_, err := s.TC.App.TransactionService.InsertTransaction(s.Ctx, userID, &models.TransactionReq{
+			AccountID: accID, CategoryID: &categories[category].ID, Direction: "income",
+			Amount: decimal.NewFromInt(amount), TxnDate: time.Date(year, 3, 10, 0, 0, 0, 0, time.UTC), Description: &description,
+		})
+		s.Require().NoError(err)
+	}
+	insert(0, 2024, 100, "acme march")
+	insert(1, 2024, 40, "acme fee")
+	insert(0, 2024, 7, "other")
+	insert(0, 2025, 9, "acme later")
+	insert(2, 2024, 11, "acme unselected")
+
+	params := models.CategoryReportParams{
+		InflowCategoryIDs:  []int64{categories[0].ID},
+		OutflowCategoryIDs: []int64{categories[1].ID},
+		Years:              []int{2024},
+		Description:        "ACME",
+		AccountID:          &accID,
+	}
+	rows, err := svc.FetchCategoryReportData(s.Ctx, userID, params)
+	s.Require().NoError(err)
+	txns, err := svc.FetchCategoryReportTransactions(s.Ctx, userID, params)
+	s.Require().NoError(err)
+
+	totals := map[string]string{}
+	for _, r := range rows {
+		totals[r.Classification] = r.Total.StringFixed(2)
+	}
+	listed := map[string]string{}
+	for _, t := range txns {
+		listed[t.Classification] = t.Amount.StringFixed(2)
+		s.Equal("Analytics Checking", t.AccountName)
+		s.NotEmpty(t.Currency)
+	}
+	s.Len(txns, 2)
+	s.Equal(map[string]string{"inflow": "100.00", "outflow": "40.00"}, totals)
+	s.Equal(totals, listed)
+
+	names, err := svc.FindReportCategoryNames(s.Ctx, userID, []int64{categories[0].ID, 999999})
+	s.Require().NoError(err)
+	s.Len(names, 1)
+	s.NotEmpty(names[categories[0].ID])
+}
+
+func (s *AnalyticsServiceTestSuite) TestDownloadReport_CarriesLaterRename() {
+	svc := s.TC.App.AnalyticsService
+	userID := int64(1)
+
+	report, err := svc.GenerateCategoryReport(s.Ctx, userID, models.CategoryReportParams{InflowCategoryIDs: []int64{1}, AllTime: true})
+	s.Require().NoError(err)
+
+	built, err := reports.BuildCategoryXLSX(reports.CategoryReportInput{
+		Name: "Old name",
+		Rows: []models.CategoryReportDataRow{{Year: 2024, Month: 1, CategoryName: "Salary", Classification: "inflow", Total: decimal.NewFromInt(5)}},
+	})
+	s.Require().NoError(err)
+	path := filepath.Join(s.T().TempDir(), "report.xlsx")
+	s.Require().NoError(os.WriteFile(path, built, 0o600))
+	s.Require().NoError(svc.MarkReportCompleted(s.Ctx, report.ID, "Old name", path, int64(len(built)), time.Now()))
+	s.Require().NoError(svc.UpdateReport(s.Ctx, userID, report.ID, models.ReportReq{Name: "New name", Description: "note"}))
+
+	data, name, err := svc.DownloadReport(s.Ctx, report.ID, userID)
+	s.Require().NoError(err)
+	s.Equal("New name", name)
+
+	f, err := excelize.OpenReader(bytes.NewReader(data))
+	s.Require().NoError(err)
+	defer func() { _ = f.Close() }()
+	title, err := f.GetCellValue("Summary", "A1")
+	s.Require().NoError(err)
+	s.Equal("New name", title)
 }
 
 func (s *AnalyticsServiceTestSuite) TestUpdateAndRerunReport_Rejections() {

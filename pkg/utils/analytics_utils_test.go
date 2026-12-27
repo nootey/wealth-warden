@@ -59,22 +59,6 @@ func TestTrendDirection(t *testing.T) {
 	}
 }
 
-func TestSignedFixed(t *testing.T) {
-	cases := []struct {
-		input decimal.Decimal
-		want  string
-	}{
-		{decimal.NewFromFloat(3.5), "+3.50"},
-		{decimal.NewFromFloat(-2.1), "-2.10"},
-		{decimal.Zero, "0.00"},
-	}
-	for _, c := range cases {
-		if got := utils.SignedFixed(c.input); got != c.want {
-			t.Errorf("SignedFixed(%s) = %q, want %q", c.input, got, c.want)
-		}
-	}
-}
-
 func TestSortedInts(t *testing.T) {
 	in := map[int]struct{}{3: {}, 1: {}, 5: {}, 2: {}}
 	got := utils.SortedInts(in)

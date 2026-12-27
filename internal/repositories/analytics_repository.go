@@ -42,6 +42,8 @@ type AnalyticsRepositoryInterface interface {
 	UpdateReport(ctx context.Context, tx *gorm.DB, id int64, fields map[string]interface{}) error
 	DeleteReport(ctx context.Context, tx *gorm.DB, id, userID int64) error
 	FetchCategoryReportData(ctx context.Context, tx *gorm.DB, userID int64, params models.CategoryReportParams) ([]models.CategoryReportDataRow, error)
+	FetchCategoryReportTransactions(ctx context.Context, tx *gorm.DB, userID int64, params models.CategoryReportParams) ([]models.CategoryReportTxn, error)
+	FindReportCategoryNames(ctx context.Context, tx *gorm.DB, userID int64, ids []int64) (map[int64]string, error)
 	FindReportAccountScope(ctx context.Context, tx *gorm.DB, userID, accountID int64) (*models.ReportAccountScope, error)
 }
 type AnalyticsRepository struct {
@@ -1105,6 +1107,40 @@ func (r *AnalyticsRepository) DeleteReport(ctx context.Context, tx *gorm.DB, id,
 	return db.WithContext(ctx).Where("id = ? AND user_id = ?", id, userID).Delete(&models.Report{}).Error
 }
 
+// categoryReportFilter keeps the totals and the listed transactions on the same rows.
+func categoryReportFilter(userID int64, categoryIDs []int64, params models.CategoryReportParams) (string, []interface{}) {
+	yearClause := ""
+	descClause := ""
+	accountClause := ""
+	args := []interface{}{userID, categoryIDs}
+	if !params.AllTime && len(params.Years) > 0 {
+		yearClause = "AND EXTRACT(YEAR FROM t.txn_date)::int IN ?"
+		args = append(args, params.Years)
+	}
+	if params.Description != "" {
+		descClause = "AND t.description ILIKE '%' || ? || '%'"
+		args = append(args, params.Description)
+	}
+	// The account subqueries re-check user_id so a foreign account can never widen the scope.
+	if params.AccountID != nil {
+		if params.AccountTypeOnly {
+			accountClause = "AND a.account_type_id = (SELECT account_type_id FROM accounts WHERE id = ? AND user_id = ?)"
+			args = append(args, *params.AccountID, userID)
+		} else {
+			accountClause = "AND a.id = ? AND a.user_id = ?"
+			args = append(args, *params.AccountID, userID)
+		}
+	}
+
+	return fmt.Sprintf(`t.user_id = ?
+			AND t.category_id IN ?
+			AND t.transaction_type = 'ledger'
+			AND t.deleted_at IS NULL
+			%s
+			%s
+			%s`, yearClause, descClause, accountClause), args
+}
+
 func (r *AnalyticsRepository) FetchCategoryReportData(ctx context.Context, tx *gorm.DB, userID int64, params models.CategoryReportParams) ([]models.CategoryReportDataRow, error) {
 	db := tx
 	if db == nil {
@@ -1128,28 +1164,7 @@ func (r *AnalyticsRepository) FetchCategoryReportData(ctx context.Context, tx *g
 		TxnCount               int    `gorm:"column:txn_count"`
 	}
 
-	yearClause := ""
-	descClause := ""
-	accountClause := ""
-	args := []interface{}{userID, allCatIDs}
-	if !params.AllTime && len(params.Years) > 0 {
-		yearClause = "AND EXTRACT(YEAR FROM t.txn_date)::int IN ?"
-		args = append(args, params.Years)
-	}
-	if params.Description != "" {
-		descClause = "AND t.description ILIKE '%' || ? || '%'"
-		args = append(args, params.Description)
-	}
-	// The account subqueries re-check user_id so a foreign account can never widen the scope.
-	if params.AccountID != nil {
-		if params.AccountTypeOnly {
-			accountClause = "AND a.account_type_id = (SELECT account_type_id FROM accounts WHERE id = ? AND user_id = ?)"
-			args = append(args, *params.AccountID, userID)
-		} else {
-			accountClause = "AND a.id = ? AND a.user_id = ?"
-			args = append(args, *params.AccountID, userID)
-		}
-	}
+	where, args := categoryReportFilter(userID, allCatIDs, params)
 
 	query := fmt.Sprintf(`
 		SELECT
@@ -1163,16 +1178,10 @@ func (r *AnalyticsRepository) FetchCategoryReportData(ctx context.Context, tx *g
 		FROM transactions t
 		LEFT JOIN categories c ON c.id = t.category_id
 		JOIN accounts a ON a.id = t.account_id
-		WHERE t.user_id = ?
-			AND t.category_id IN ?
-			AND t.transaction_type = 'ledger'
-			AND t.deleted_at IS NULL
-			%s
-			%s
-			%s
+		WHERE %s
 		GROUP BY 1, 2, 3, 4, 5
 		ORDER BY 1, 2, 4
-	`, yearClause, descClause, accountClause)
+	`, where)
 
 	var scanned []scanRow
 	if err := db.Raw(query, args...).Scan(&scanned).Error; err != nil {
@@ -1202,6 +1211,72 @@ func (r *AnalyticsRepository) FetchCategoryReportData(ctx context.Context, tx *g
 		})
 	}
 	return rows, nil
+}
+
+func (r *AnalyticsRepository) FetchCategoryReportTransactions(ctx context.Context, tx *gorm.DB, userID int64, params models.CategoryReportParams) ([]models.CategoryReportTxn, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+
+	categoryIDs := slices.Concat(params.InflowCategoryIDs, params.OutflowCategoryIDs)
+	if len(categoryIDs) == 0 {
+		return nil, nil
+	}
+
+	where, args := categoryReportFilter(userID, categoryIDs, params)
+	query := fmt.Sprintf(`
+		SELECT
+			t.txn_date,
+			a.name AS account_name,
+			t.category_id,
+			COALESCE(NULLIF(c.display_name, ''), c.name, 'Uncategorized') AS category_name,
+			t.direction,
+			COALESCE(t.description, '') AS description,
+			t.amount,
+			t.currency
+		FROM transactions t
+		LEFT JOIN categories c ON c.id = t.category_id
+		JOIN accounts a ON a.id = t.account_id
+		WHERE %s
+		ORDER BY t.txn_date, t.id
+	`, where)
+
+	var records []models.CategoryReportTxn
+	if err := db.WithContext(ctx).Raw(query, args...).Scan(&records).Error; err != nil {
+		return nil, err
+	}
+	for i := range records {
+		records[i].Classification = "outflow"
+		if slices.Contains(params.InflowCategoryIDs, records[i].CategoryID) {
+			records[i].Classification = "inflow"
+		}
+	}
+	return records, nil
+}
+
+func (r *AnalyticsRepository) FindReportCategoryNames(ctx context.Context, tx *gorm.DB, userID int64, ids []int64) (map[int64]string, error) {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+
+	var records []models.Category
+	err := db.WithContext(ctx).
+		Where("id IN ? AND user_id = ?", ids, userID).
+		Find(&records).Error
+	if err != nil {
+		return nil, err
+	}
+
+	names := make(map[int64]string, len(records))
+	for _, c := range records {
+		names[c.ID] = c.DisplayName
+		if c.DisplayName == "" {
+			names[c.ID] = c.Name
+		}
+	}
+	return names, nil
 }
 
 func (r *AnalyticsRepository) FindReportAccountScope(ctx context.Context, tx *gorm.DB, userID, accountID int64) (*models.ReportAccountScope, error) {

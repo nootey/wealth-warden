@@ -41,13 +41,6 @@ func TrendDirection(slope decimal.Decimal) string {
 	return "stable"
 }
 
-func SignedFixed(d decimal.Decimal) string {
-	if d.IsPositive() {
-		return "+" + d.StringFixed(2)
-	}
-	return d.StringFixed(2)
-}
-
 func SortedInts(set map[int]struct{}) []int {
 	out := make([]int, 0, len(set))
 	for k := range set {
