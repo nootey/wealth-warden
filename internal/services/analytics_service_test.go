@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 	"wealth-warden/internal/apperr"
@@ -32,6 +33,29 @@ type failingDispatcher struct{}
 
 func (failingDispatcher) Dispatch(context.Context, jobqueue.Job) error {
 	return errors.New("queue unavailable")
+}
+
+type activityLogRecorder struct {
+	logs []jobqueue.ActivityLogArgs
+}
+
+func (r *activityLogRecorder) Dispatch(_ context.Context, job jobqueue.Job) error {
+	if log, ok := job.(jobqueue.ActivityLogArgs); ok {
+		r.logs = append(r.logs, log)
+	}
+	return nil
+}
+
+func (s *AnalyticsServiceTestSuite) serviceWith(dispatcher jobqueue.Dispatcher) *services.AnalyticsService {
+	return services.NewAnalyticsService(
+		repositories.NewAnalyticsRepository(s.TC.DB),
+		repositories.NewAccountRepository(s.TC.DB),
+		repositories.NewTransactionRepository(s.TC.DB),
+		repositories.NewSettingsRepository(s.TC.DB),
+		repositories.NewSavingsRepository(s.TC.DB),
+		repositories.NewInvestmentRepository(s.TC.DB),
+		dispatcher,
+	)
 }
 
 // closedAccount creates and immediately closes an empty account, returning its id.
@@ -102,15 +126,7 @@ func (s *AnalyticsServiceTestSuite) TestGenerateCategoryReport_CreatesReportWith
 }
 
 func (s *AnalyticsServiceTestSuite) TestGenerateCategoryReport_FailedDispatchMarksReportFailed() {
-	svc := services.NewAnalyticsService(
-		repositories.NewAnalyticsRepository(s.TC.DB),
-		repositories.NewAccountRepository(s.TC.DB),
-		repositories.NewTransactionRepository(s.TC.DB),
-		repositories.NewSettingsRepository(s.TC.DB),
-		repositories.NewSavingsRepository(s.TC.DB),
-		repositories.NewInvestmentRepository(s.TC.DB),
-		failingDispatcher{},
-	)
+	svc := s.serviceWith(failingDispatcher{})
 
 	_, err := svc.GenerateCategoryReport(s.Ctx, 1, models.CategoryReportParams{
 		InflowCategoryIDs: []int64{1},
@@ -215,6 +231,44 @@ func (s *AnalyticsServiceTestSuite) TestUpdateReport_SameNameStaysGenerated() {
 	s.Require().NoError(json.Unmarshal(found.Metadata, &params))
 	s.Empty(params.Name)
 	s.Equal("note", params.Note)
+}
+
+func (s *AnalyticsServiceTestSuite) TestReportActivityLogs() {
+	recorder := &activityLogRecorder{}
+	svc := s.serviceWith(recorder)
+	userID := int64(1)
+
+	report, err := svc.GenerateCategoryReport(s.Ctx, userID, models.CategoryReportParams{
+		Name:              "Rent",
+		InflowCategoryIDs: []int64{1},
+		Years:             []int{2024},
+	})
+	s.Require().NoError(err)
+	s.Require().NoError(svc.MarkReportFailed(s.Ctx, report.ID, "failed"))
+
+	req := models.ReportReq{Name: "Rent 2024", Description: "note"}
+	s.Require().NoError(svc.UpdateReport(s.Ctx, userID, report.ID, req))
+	s.Require().NoError(svc.UpdateReport(s.Ctx, userID, report.ID, req), "an edit without changes writes no log")
+	s.Require().NoError(svc.DeleteReport(s.Ctx, userID, report.ID))
+
+	id := strconv.FormatInt(report.ID, 10)
+	want := []struct {
+		event    string
+		old, new map[string]string
+	}{
+		{"create", map[string]string{}, map[string]string{"id": id, "name": "Rent", "type": "category"}},
+		{"update", map[string]string{"name": "Rent"}, map[string]string{"id": id, "name": "Rent 2024", "description": "note"}},
+		{"delete", map[string]string{"name": "Rent 2024"}, map[string]string{"id": id}},
+	}
+	s.Require().Len(recorder.logs, len(want))
+	for i, w := range want {
+		log := recorder.logs[i]
+		s.Equal(w.event, log.Event)
+		s.Equal("report", log.Category)
+		s.Equal(userID, *log.Causer)
+		s.Equal(w.old, log.Payload.Old)
+		s.Equal(w.new, log.Payload.New)
+	}
 }
 
 func (s *AnalyticsServiceTestSuite) TestUpdateAndRerunReport_Rejections() {
