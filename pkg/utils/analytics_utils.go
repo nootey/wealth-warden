@@ -150,6 +150,20 @@ func SplitByNecessity(rows []models.YearlyCategoryRow) models.NecessitySplit {
 	return split
 }
 
+func RowsByNecessity(rows []models.YearlyCategoryRow) (needs, wants []models.YearlyCategoryRow) {
+	for _, r := range rows {
+		switch {
+		case r.Necessity == nil:
+			continue
+		case *r.Necessity == models.CategoryNecessityNeed:
+			needs = append(needs, r)
+		default:
+			wants = append(wants, r)
+		}
+	}
+	return needs, wants
+}
+
 func YearStrings(years []int) []string {
 	out := make([]string, len(years))
 	for i, y := range years {
@@ -453,7 +467,12 @@ func FillYearInReview(r *models.YearInReview, cur, prev *models.YearInReviewPeri
 
 	split := SplitByNecessity(cur.Categories)
 	if !split.Needs.Add(split.Wants).Add(split.Other).IsZero() {
-		r.Necessity = &models.YearInReviewNecessity{Current: split}
+		needs, wants := RowsByNecessity(cur.Categories)
+		r.Necessity = &models.YearInReviewNecessity{
+			Current:  split,
+			TopNeeds: TopExpenseCategories(needs, split.Needs, models.YearInReviewTopCategoryLimit),
+			TopWants: TopExpenseCategories(wants, split.Wants, models.YearInReviewTopCategoryLimit),
+		}
 		if hasPrev {
 			prevSplit := SplitByNecessity(prev.Categories)
 			if !prevSplit.Needs.Add(prevSplit.Wants).Add(prevSplit.Other).IsZero() {

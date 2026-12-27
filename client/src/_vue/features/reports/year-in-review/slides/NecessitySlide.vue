@@ -36,6 +36,21 @@ const meter = computed(() => {
     },
   ].filter((m) => m.value > 0);
 });
+
+const groups = computed(() =>
+  [
+    {
+      label: "Top needs",
+      categories: props.necessity.top_needs,
+      color: colors.value.primary,
+    },
+    {
+      label: "Top wants",
+      categories: props.necessity.top_wants,
+      color: colors.value.flow.investments,
+    },
+  ].filter((g) => g.categories.length > 0),
+);
 </script>
 
 <template>
@@ -68,6 +83,39 @@ const meter = computed(() => {
         </div>
       </template>
     </MeterGroup>
+    <div
+      v-if="groups.length > 0"
+      class="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-6 max-w-2xl"
+    >
+      <div
+        v-for="g in groups"
+        :key="g.label"
+        class="flex flex-col gap-3 min-w-0"
+      >
+        <span class="text-sm text-muted">{{ g.label }}</span>
+        <div
+          v-for="(cat, i) in g.categories"
+          :key="cat.category_id"
+          class="flex flex-col gap-1.5"
+        >
+          <div class="flex flex-row items-baseline justify-between gap-3">
+            <span class="font-medium truncate">
+              <span class="text-muted">{{ i + 1 }}.</span>
+              {{ cat.category_name }}
+            </span>
+            <span class="text-sm whitespace-nowrap">
+              {{ vueHelper.displayAsCurrency(cat.amount, currency) }}
+            </span>
+          </div>
+          <ProgressBar
+            :value="Number(cat.percentage)"
+            :show-value="false"
+            :pt="{ value: { style: { background: g.color } } }"
+            class="h-2"
+          />
+        </div>
+      </div>
+    </div>
     <span v-if="necessity.previous" class="text-sm text-muted">
       {{ partial ? "The same time last year" : "Last year" }}: needs
       {{ yearInReviewHelper.pct(necessity.previous.needs_pct) }}, wants

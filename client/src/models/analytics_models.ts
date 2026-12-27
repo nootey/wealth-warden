@@ -241,6 +241,8 @@ export interface YearInReviewMoneyOut {
 export interface YearInReviewNecessity {
   current: NecessitySplit;
   previous?: NecessitySplit | null;
+  top_needs: CategoryFlow[];
+  top_wants: CategoryFlow[];
 }
 
 export interface YearInReviewRun {

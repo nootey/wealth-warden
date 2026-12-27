@@ -2,6 +2,7 @@ package utils_test
 
 import (
 	"math"
+	"slices"
 	"testing"
 	"time"
 	"wealth-warden/internal/models"
@@ -202,6 +203,48 @@ func TestSplitByNecessity_SumsOutflowsPerBucket(t *testing.T) {
 	}
 	if got.NeedsPct != 60 || got.WantsPct != 30 || got.OtherPct != 10 {
 		t.Errorf("got pcts %v, %v, %v; want 60, 30, 10", got.NeedsPct, got.WantsPct, got.OtherPct)
+	}
+}
+
+func TestFillYearInReview_TopNeedsAndWants(t *testing.T) {
+	need, want := models.CategoryNecessityNeed, models.CategoryNecessityWant
+	cur := &models.YearInReviewPeriod{
+		Start: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+		End:   time.Date(2024, 12, 31, 0, 0, 0, 0, time.UTC),
+		Categories: []models.YearlyCategoryRow{
+			{CategoryID: 1, Necessity: &need, OutflowText: "-10"},
+			{CategoryID: 2, Necessity: &need, OutflowText: "-20"},
+			{CategoryID: 3, Necessity: &need, OutflowText: "-30"},
+			{CategoryID: 4, Necessity: &need, OutflowText: "-40"},
+			{CategoryID: 5, Necessity: &need, OutflowText: "-50"},
+			{CategoryID: 6, Necessity: &need, OutflowText: "-50"},
+			{CategoryID: 7, Necessity: &want, OutflowText: "-25"},
+			{CategoryID: 8, Necessity: &want, InflowText: "500", OutflowText: "0"},
+			{CategoryID: 9, OutflowText: "-900"},
+		},
+	}
+	r := &models.YearInReview{Year: 2024}
+
+	utils.FillYearInReview(r, cur, nil)
+
+	if r.Necessity == nil {
+		t.Fatal("necessity is nil")
+	}
+	ids := func(cats []models.CategoryFlow) []int64 {
+		out := make([]int64, len(cats))
+		for i, c := range cats {
+			out[i] = c.CategoryID
+		}
+		return out
+	}
+	if got := ids(r.Necessity.TopNeeds); !slices.Equal(got, []int64{5, 6, 4, 3, 2}) {
+		t.Errorf("top needs = %v, want [5 6 4 3 2]", got)
+	}
+	if got := ids(r.Necessity.TopWants); !slices.Equal(got, []int64{7}) {
+		t.Errorf("top wants = %v, want [7]", got)
+	}
+	if got := r.Necessity.TopNeeds[0].Percentage; !got.Equal(d(25)) {
+		t.Errorf("share = %s, want 25: the share of needs", got)
 	}
 }
 
