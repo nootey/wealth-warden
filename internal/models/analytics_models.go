@@ -368,6 +368,9 @@ type YearInReviewMoneyOut struct {
 type YearInReviewNecessity struct {
 	Current  NecessitySplit  `json:"current"`
 	Previous *NecessitySplit `json:"previous,omitempty"`
+	// Percentages are shares of the group, not of all spending.
+	TopNeeds []CategoryFlow `json:"top_needs"`
+	TopWants []CategoryFlow `json:"top_wants"`
 }
 
 type YearInReviewSavingsRate struct {
@@ -517,6 +520,8 @@ type AccountBalanceAtRow struct {
 	BalanceText    string
 }
 
+// FirstTxnDate is the first ledger date ever, not the first in the period. A quiet start of
+// the year still counts for a user who logged transactions before it.
 type YearInReviewActivityRow struct {
 	TxnCount     int64
 	AccountCount int

@@ -804,6 +804,22 @@ func (s *AnalyticsServiceTestSuite) TestGetYearInReview_Calendar() {
 	s.Equal(4, cal.QuietestMonth.Month)
 }
 
+func (s *AnalyticsServiceTestSuite) TestGetYearInReview_CountsQuietJanuaryDaysAfterEarlierYears() {
+	userID := int64(1)
+	checkingID := s.openAccount(userID, "Calendar Established", checkingTypeID)
+	s.ledger(userID, checkingID, models.TxnDirectionIncome, 5000, time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC))
+	s.ledger(userID, checkingID, models.TxnDirectionExpense, 730, time.Date(2025, 1, 5, 0, 0, 0, 0, time.UTC))
+
+	review, err := s.TC.App.AnalyticsService.GetYearInReview(s.Ctx, userID, 2025, true)
+
+	s.Require().NoError(err)
+	s.Require().NotNil(review.Calendar)
+	s.Equal(365, review.Calendar.DaysCounted)
+	s.Equal(364, review.Calendar.NoSpendDays)
+	s.Require().NotNil(review.MoneyOut)
+	s.True(review.MoneyOut.AvgPerDay.Equal(decimal.NewFromInt(2)), "avg per day %s", review.MoneyOut.AvgPerDay)
+}
+
 func (s *AnalyticsServiceTestSuite) TestGetYearInReview_InvestmentsDebtAndGoals() {
 	userID := int64(1)
 	day := func(m time.Month, d int) time.Time { return time.Date(2024, m, d, 0, 0, 0, 0, time.UTC) }

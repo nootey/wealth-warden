@@ -628,7 +628,14 @@ func (r *AnalyticsRepository) FetchLedgerActivityBetween(ctx context.Context, tx
 	    COUNT(*)                                     AS txn_count,
 	    COUNT(DISTINCT account_id)                   AS account_count,
 	    COUNT(DISTINCT date_trunc('month', txn_date)) AS active_months,
-	    MIN(txn_date)                                AS first_txn_date
+	    (
+	      SELECT MIN(txn_date)
+	      FROM transactions
+	      WHERE user_id = ?
+	        AND account_id IN ?
+	        AND transaction_type = 'ledger'
+	        AND deleted_at IS NULL
+	    )                                            AS first_txn_date
 	  FROM transactions
 	  WHERE user_id = ?
 	    AND account_id IN ?
@@ -637,7 +644,7 @@ func (r *AnalyticsRepository) FetchLedgerActivityBetween(ctx context.Context, tx
 	    AND deleted_at IS NULL
 	`
 
-	err := db.Raw(query, userID, accountIDs, from, to).Scan(&row).Error
+	err := db.Raw(query, userID, accountIDs, userID, accountIDs, from, to).Scan(&row).Error
 	return row, err
 }
 
