@@ -13,6 +13,7 @@ import (
 	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/jobqueue"
 	"wealth-warden/internal/models"
+	"wealth-warden/internal/reports"
 	"wealth-warden/internal/repositories"
 	"wealth-warden/pkg/utils"
 
@@ -45,6 +46,8 @@ type AnalyticsServiceInterface interface {
 	MarkReportCompleted(ctx context.Context, reportID int64, name, filePath string, fileSize int64, completedAt time.Time) error
 	MarkReportFailed(ctx context.Context, reportID int64, reason string) error
 	FetchCategoryReportData(ctx context.Context, userID int64, params models.CategoryReportParams) ([]models.CategoryReportDataRow, error)
+	FetchCategoryReportTransactions(ctx context.Context, userID int64, params models.CategoryReportParams) ([]models.CategoryReportTxn, error)
+	FindReportCategoryNames(ctx context.Context, userID int64, ids []int64) (map[int64]string, error)
 	FindReportAccountScope(ctx context.Context, userID, accountID int64) (*models.ReportAccountScope, error)
 }
 type AnalyticsService struct {
@@ -1894,6 +1897,14 @@ func (s *AnalyticsService) FetchCategoryReportData(ctx context.Context, userID i
 	return s.repo.FetchCategoryReportData(ctx, nil, userID, params)
 }
 
+func (s *AnalyticsService) FetchCategoryReportTransactions(ctx context.Context, userID int64, params models.CategoryReportParams) ([]models.CategoryReportTxn, error) {
+	return s.repo.FetchCategoryReportTransactions(ctx, nil, userID, params)
+}
+
+func (s *AnalyticsService) FindReportCategoryNames(ctx context.Context, userID int64, ids []int64) (map[int64]string, error) {
+	return s.repo.FindReportCategoryNames(ctx, nil, userID, ids)
+}
+
 func (s *AnalyticsService) FindReportAccountScope(ctx context.Context, userID, accountID int64) (*models.ReportAccountScope, error) {
 	return s.repo.FindReportAccountScope(ctx, nil, userID, accountID)
 }
@@ -1912,6 +1923,15 @@ func (s *AnalyticsService) DownloadReport(ctx context.Context, id, userID int64)
 	}
 
 	data, err := os.ReadFile(*report.FilePath)
+	if err != nil {
+		return nil, "", err
+	}
+
+	var params models.CategoryReportParams
+	if err := json.Unmarshal(report.Metadata, &params); err != nil {
+		return nil, "", err
+	}
+	data, err = reports.StampCategoryXLSX(data, report.Name, params.Note)
 	if err != nil {
 		return nil, "", err
 	}

@@ -712,3 +712,15 @@ type CategoryReportDataRow struct {
 	Total                  decimal.Decimal
 	TxnCount               int
 }
+
+type CategoryReportTxn struct {
+	TxnDate        time.Time
+	AccountName    string
+	CategoryID     int64
+	CategoryName   string
+	Classification string // "inflow" or "outflow", same grouping as CategoryReportDataRow
+	Direction      TransactionDirection
+	Description    string
+	Amount         decimal.Decimal
+	Currency       string
+}

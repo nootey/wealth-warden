@@ -346,6 +346,80 @@ func (_c *MockAnalyticsServiceInterface_FetchCategoryReportData_Call) RunAndRetu
 	return _c
 }
 
+// FetchCategoryReportTransactions provides a mock function for the type MockAnalyticsServiceInterface
+func (_mock *MockAnalyticsServiceInterface) FetchCategoryReportTransactions(ctx context.Context, userID int64, params models.CategoryReportParams) ([]models.CategoryReportTxn, error) {
+	ret := _mock.Called(ctx, userID, params)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FetchCategoryReportTransactions")
+	}
+
+	var r0 []models.CategoryReportTxn
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, models.CategoryReportParams) ([]models.CategoryReportTxn, error)); ok {
+		return returnFunc(ctx, userID, params)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, models.CategoryReportParams) []models.CategoryReportTxn); ok {
+		r0 = returnFunc(ctx, userID, params)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.CategoryReportTxn)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, models.CategoryReportParams) error); ok {
+		r1 = returnFunc(ctx, userID, params)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FetchCategoryReportTransactions'
+type MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call struct {
+	*mock.Call
+}
+
+// FetchCategoryReportTransactions is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - params models.CategoryReportParams
+func (_e *MockAnalyticsServiceInterface_Expecter) FetchCategoryReportTransactions(ctx any, userID any, params any) *MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call {
+	return &MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call{Call: _e.mock.On("FetchCategoryReportTransactions", ctx, userID, params)}
+}
+
+func (_c *MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call) Run(run func(ctx context.Context, userID int64, params models.CategoryReportParams)) *MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 models.CategoryReportParams
+		if args[2] != nil {
+			arg2 = args[2].(models.CategoryReportParams)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call) Return(categoryReportTxns []models.CategoryReportTxn, err error) *MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call {
+	_c.Call.Return(categoryReportTxns, err)
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call) RunAndReturn(run func(ctx context.Context, userID int64, params models.CategoryReportParams) ([]models.CategoryReportTxn, error)) *MockAnalyticsServiceInterface_FetchCategoryReportTransactions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // FindReportAccountScope provides a mock function for the type MockAnalyticsServiceInterface
 func (_mock *MockAnalyticsServiceInterface) FindReportAccountScope(ctx context.Context, userID int64, accountID int64) (*models.ReportAccountScope, error) {
 	ret := _mock.Called(ctx, userID, accountID)
@@ -490,6 +564,80 @@ func (_c *MockAnalyticsServiceInterface_FindReportByID_Call) Return(report *mode
 }
 
 func (_c *MockAnalyticsServiceInterface_FindReportByID_Call) RunAndReturn(run func(ctx context.Context, id int64, userID int64) (*models.Report, error)) *MockAnalyticsServiceInterface_FindReportByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// FindReportCategoryNames provides a mock function for the type MockAnalyticsServiceInterface
+func (_mock *MockAnalyticsServiceInterface) FindReportCategoryNames(ctx context.Context, userID int64, ids []int64) (map[int64]string, error) {
+	ret := _mock.Called(ctx, userID, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindReportCategoryNames")
+	}
+
+	var r0 map[int64]string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, []int64) (map[int64]string, error)); ok {
+		return returnFunc(ctx, userID, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, []int64) map[int64]string); ok {
+		r0 = returnFunc(ctx, userID, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[int64]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, []int64) error); ok {
+		r1 = returnFunc(ctx, userID, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAnalyticsServiceInterface_FindReportCategoryNames_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindReportCategoryNames'
+type MockAnalyticsServiceInterface_FindReportCategoryNames_Call struct {
+	*mock.Call
+}
+
+// FindReportCategoryNames is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - ids []int64
+func (_e *MockAnalyticsServiceInterface_Expecter) FindReportCategoryNames(ctx any, userID any, ids any) *MockAnalyticsServiceInterface_FindReportCategoryNames_Call {
+	return &MockAnalyticsServiceInterface_FindReportCategoryNames_Call{Call: _e.mock.On("FindReportCategoryNames", ctx, userID, ids)}
+}
+
+func (_c *MockAnalyticsServiceInterface_FindReportCategoryNames_Call) Run(run func(ctx context.Context, userID int64, ids []int64)) *MockAnalyticsServiceInterface_FindReportCategoryNames_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 []int64
+		if args[2] != nil {
+			arg2 = args[2].([]int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_FindReportCategoryNames_Call) Return(int64ToString map[int64]string, err error) *MockAnalyticsServiceInterface_FindReportCategoryNames_Call {
+	_c.Call.Return(int64ToString, err)
+	return _c
+}
+
+func (_c *MockAnalyticsServiceInterface_FindReportCategoryNames_Call) RunAndReturn(run func(ctx context.Context, userID int64, ids []int64) (map[int64]string, error)) *MockAnalyticsServiceInterface_FindReportCategoryNames_Call {
 	_c.Call.Return(run)
 	return _c
 }
