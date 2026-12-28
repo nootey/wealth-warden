@@ -251,4 +251,43 @@ func TestApplyFilters(t *testing.T) {
 			assert.Equal(t, []any{payload}, stmt.Vars, "operator %s", op)
 		}
 	})
+
+	t.Run("unknown field is rejected and never used as sql", func(t *testing.T) {
+		db, err := gorm.Open(postgres.New(postgres.Config{DSN: "host=localhost"}), &gorm.Config{DryRun: true, DisableAutomaticPing: true})
+		require.NoError(t, err)
+
+		payload := "1=1) OR (transactions.id"
+		operators := []string{"equals", "=", "not equals", "<>", "!=", "contains", "like", "more than", ">", "less than", "<", ">=", "<="}
+
+		for _, source := range []string{"transactions", "", "nope"} {
+			for _, op := range operators {
+				filters := []utils.Filter{{Source: source, Field: payload, Operator: op, Value: "0"}}
+
+				q := utils.ApplyFilters(db.Table("transactions").Where("user_id = ?", 1), filters).Find(&[]map[string]any{})
+
+				require.ErrorIs(t, q.Error, utils.ErrUnknownFilterField, "source %q operator %s", source, op)
+				assert.NotContains(t, q.Statement.SQL.String(), "1=1", "source %q operator %s", source, op)
+			}
+		}
+	})
+
+	t.Run("every mapped field filters on its own column", func(t *testing.T) {
+		db, err := gorm.Open(postgres.New(postgres.Config{DSN: "host=localhost"}), &gorm.Config{DryRun: true, DisableAutomaticPing: true})
+		require.NoError(t, err)
+
+		for source, fields := range utils.FieldMap {
+			for field, meta := range fields {
+				filters := []utils.Filter{{Source: source, Field: field, Operator: ">", Value: "1"}}
+
+				q := utils.ApplyFilters(db.Table("t"), filters).Find(&[]map[string]any{})
+
+				require.NoError(t, q.Error, "%s.%s", source, field)
+				column := meta.Column
+				if source == "transactions" && field == "amount" {
+					column = "amount"
+				}
+				assert.Contains(t, q.Statement.SQL.String(), "WHERE "+column+" > $1", "%s.%s", source, field)
+			}
+		}
+	})
 }
