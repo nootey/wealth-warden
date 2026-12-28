@@ -41,7 +41,6 @@ type TransactionRepositoryInterface interface {
 	FindTransactionByExternalID(ctx context.Context, tx *gorm.DB, accountID int64, externalID string) (models.Transaction, error)
 	FindTransactionsForDedup(ctx context.Context, tx *gorm.DB, accountID int64, from, to time.Time) ([]models.Transaction, error)
 	FindTransferByID(ctx context.Context, tx *gorm.DB, ID, userID int64) (models.Transfer, error)
-	FindTransfersByImportID(ctx context.Context, tx *gorm.DB, importID, userID int64) ([]models.Transfer, error)
 	FindTransferByIdempotencyKey(ctx context.Context, tx *gorm.DB, userID int64, key string) (models.Transfer, error)
 	CountActiveTransactionsForCategory(ctx context.Context, tx *gorm.DB, userID, categoryID int64) (int64, error)
 	InsertTransaction(ctx context.Context, tx *gorm.DB, newRecord *models.Transaction) (int64, error)
@@ -656,22 +655,6 @@ func (r *TransactionRepository) FindTransferByIdempotencyKey(ctx context.Context
 	var record models.Transfer
 	result := db.Where("user_id = ? AND idempotency_key = ? AND deleted_at IS NULL", userID, key).First(&record)
 	return record, result.Error
-}
-
-func (r *TransactionRepository) FindTransfersByImportID(ctx context.Context, tx *gorm.DB, importID, userID int64) ([]models.Transfer, error) {
-	db := tx
-	if db == nil {
-		db = r.db
-	}
-	db = db.WithContext(ctx)
-
-	var records []models.Transfer
-	q := db.Model(&models.Transfer{}).
-		Where("import_id = ? AND user_id = ?", importID, userID)
-
-	q = q.Find(&records)
-
-	return records, q.Error
 }
 
 func (r *TransactionRepository) CountActiveTransactionsForCategory(ctx context.Context, tx *gorm.DB, userID, categoryID int64) (int64, error) {

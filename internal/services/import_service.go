@@ -97,33 +97,6 @@ var (
 	ErrRepaymentsTransferred  = apperr.New(apperr.Conflict, "Debt repayments have already been transferred for this import")
 )
 
-func (s *ImportService) updateDailyCash(ctx context.Context, tx *gorm.DB, acc *models.Account, asOf time.Time, direction models.TransactionDirection, amt decimal.Decimal, snapshot bool) error {
-	amt = amt.Round(4)
-	if direction == models.TxnDirectionExpense {
-		amt = amt.Neg()
-	}
-
-	if err := s.balanceRepo.ApplyDelta(ctx, tx, acc.ID, amt); err != nil {
-		return err
-	}
-
-	if snapshot {
-		if err := s.balanceRepo.RebuildDailyRange(
-			ctx,
-			tx,
-			acc.UserID,
-			acc.ID,
-			acc.Currency,
-			asOf.UTC().Truncate(24*time.Hour),
-			time.Now().UTC().Truncate(24*time.Hour),
-		); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 func (s *ImportService) frontfillBalances(ctx context.Context, tx *gorm.DB, userID, accountID int64, currency string, from time.Time) error {
 	from = from.UTC().Truncate(24 * time.Hour)
 
@@ -940,13 +913,6 @@ func (s *ImportService) RunImportTransactions(ctx context.Context, userID, impor
 				s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("account_id", sourceAcc.ID), zap.Int64("category_id", category.ID))
 				return err
 			}
-
-			if err := s.updateDailyCash(ctx, tx, sourceAcc, t.TxnDate, t.Direction, t.Amount, true); err != nil {
-				tx.Rollback()
-				s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("account_id", sourceAcc.ID))
-				return err
-			}
-
 		}
 	}
 
@@ -1181,7 +1147,7 @@ func (s *ImportService) RunImportAccounts(ctx context.Context, userID, importID 
 			return fmt.Errorf("failed to post the opening transaction: %w", err)
 		}
 
-		if err := s.updateDailyCash(ctx, tx, account, openedDay, openingTxn.Direction, openingTxn.Amount, true); err != nil {
+		if err := s.frontfillBalances(ctx, tx, userID, account.ID, account.Currency, openedDay); err != nil {
 			s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("account_id", accountID))
 			tx.Rollback()
 			return err
@@ -1892,40 +1858,18 @@ func (s *ImportService) RunTransferInvestments(ctx context.Context, userID, impo
 			return err
 		}
 
-		if err := s.updateDailyCash(ctx, tx, checkingAcc, txDay, "expense", amt, true); err != nil {
-			tx.Rollback()
-			s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int("row", i), zap.Int64("account_id", checkingAcc.ID))
-			return err
-		}
-		if err := s.updateDailyCash(ctx, tx, toAccount, txDay, "income", amt, true); err != nil {
-			tx.Rollback()
-			s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int("row", i), zap.Int64("account_id", toAccount.ID))
-			return err
-		}
-
 		// record earliest touched date
 		touch(checkingAcc.ID, txDay)
 		touch(toAccount.ID, txDay)
 	}
 
-	// frontfill balances
-	frontfillFrom := utils.LocalMidnightUTC(txnPayload.Txns[0].TxnDate, loc)
-	if err := s.frontfillBalances(
-		ctx,
-		tx,
-		userID,
-		checkingAcc.ID,
-		checkingAcc.Currency,
-		frontfillFrom,
-	); err != nil {
-		tx.Rollback()
-		s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int64("account_id", checkingAcc.ID))
-		return err
-	}
-
 	// Frontfill & refresh snapshots for each affected account from its earliest date
 	for accID, from := range earliest {
-		if err := s.frontfillBalances(ctx, tx, userID, accID, checkingAcc.Currency, from); err != nil {
+		currency := checkingAcc.Currency
+		if acc, ok := accCache[accID]; ok {
+			currency = acc.Currency
+		}
+		if err := s.frontfillBalances(ctx, tx, userID, accID, currency, from); err != nil {
 			_ = tx.Rollback()
 			s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int64("account_id", accID))
 			return err
@@ -2210,40 +2154,18 @@ func (s *ImportService) RunTransferSavings(ctx context.Context, userID, importID
 			return err
 		}
 
-		if err := s.updateDailyCash(ctx, tx, fromAcc, txDay, "expense", amt, true); err != nil {
-			tx.Rollback()
-			s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int("row", i), zap.Int64("account_id", fromAccID))
-			return err
-		}
-		if err := s.updateDailyCash(ctx, tx, toAcc, txDay, "income", amt, true); err != nil {
-			tx.Rollback()
-			s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int("row", i), zap.Int64("account_id", toAccID))
-			return err
-		}
-
 		// record earliest touched date
 		touch(fromAccID, txDay)
 		touch(toAccID, txDay)
 	}
 
-	// frontfill balances
-	frontfillFrom := utils.LocalMidnightUTC(txnPayload.Txns[0].TxnDate, loc)
-	if err := s.frontfillBalances(
-		ctx,
-		tx,
-		userID,
-		checkingAcc.ID,
-		checkingAcc.Currency,
-		frontfillFrom,
-	); err != nil {
-		tx.Rollback()
-		s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int64("account_id", checkingAcc.ID))
-		return err
-	}
-
 	// Frontfill & refresh snapshots for each affected account from its earliest date
 	for accID, from := range earliest {
-		if err := s.frontfillBalances(ctx, tx, userID, accID, checkingAcc.Currency, from); err != nil {
+		currency := checkingAcc.Currency
+		if acc, ok := accCache[accID]; ok {
+			currency = acc.Currency
+		}
+		if err := s.frontfillBalances(ctx, tx, userID, accID, currency, from); err != nil {
 			_ = tx.Rollback()
 			s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int64("account_id", accID))
 			return err
@@ -2528,40 +2450,18 @@ func (s *ImportService) RunTransferRepayments(ctx context.Context, userID, impor
 			return err
 		}
 
-		if err := s.updateDailyCash(ctx, tx, fromAcc, txDay, "expense", amt, true); err != nil {
-			tx.Rollback()
-			s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int("row", i), zap.Int64("account_id", fromAccID))
-			return err
-		}
-		if err := s.updateDailyCash(ctx, tx, toAcc, txDay, "income", amt, true); err != nil {
-			tx.Rollback()
-			s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int("row", i), zap.Int64("account_id", toAccID))
-			return err
-		}
-
 		// record earliest touched date
 		touch(fromAccID, txDay)
 		touch(toAccID, txDay)
 	}
 
-	// frontfill balances
-	frontfillFrom := utils.LocalMidnightUTC(txnPayload.Txns[0].TxnDate, loc)
-	if err := s.frontfillBalances(
-		ctx,
-		tx,
-		userID,
-		checkingAcc.ID,
-		checkingAcc.Currency,
-		frontfillFrom,
-	); err != nil {
-		tx.Rollback()
-		s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int64("account_id", checkingAcc.ID))
-		return err
-	}
-
 	// Frontfill & refresh snapshots for each affected account from its earliest date
 	for accID, from := range earliest {
-		if err := s.frontfillBalances(ctx, tx, userID, accID, checkingAcc.Currency, from); err != nil {
+		currency := checkingAcc.Currency
+		if acc, ok := accCache[accID]; ok {
+			currency = acc.Currency
+		}
+		if err := s.frontfillBalances(ctx, tx, userID, accID, currency, from); err != nil {
 			_ = tx.Rollback()
 			s.markImportFailed(ctx, userID, payload.ImportID, err, zap.Int64("account_id", accID))
 			return err
@@ -3179,7 +3079,6 @@ func (s *ImportService) deleteTxnImport(ctx context.Context, userID int64, imp *
 		return err
 	}
 
-	// Collect all transactions and transfers to reverse their balance effects
 	txns, err := s.txnRepo.FindTransactionsByImportID(ctx, tx, imp.ID, userID)
 	if err != nil {
 		tx.Rollback()
@@ -3192,107 +3091,27 @@ func (s *ImportService) deleteTxnImport(ctx context.Context, userID int64, imp *
 		}
 	}
 
-	trs, err := s.txnRepo.FindTransfersByImportID(ctx, tx, imp.ID, userID)
-	if err != nil {
-		tx.Rollback()
-		return fmt.Errorf("failed to find transfers: %w", err)
-	}
-
-	// Track which accounts need balance recomputation
-	type accountTouch struct {
-		acc   *models.Account
-		minAs time.Time
-	}
-	touched := make(map[int64]*accountTouch)
-	touch := func(acc *models.Account, asOf time.Time) {
-		at, ok := touched[acc.ID]
-		if !ok {
-			at = &accountTouch{acc: acc, minAs: asOf}
-			touched[acc.ID] = at
-		}
-		if asOf.Before(at.minAs) {
-			at.minAs = asOf
-		}
-	}
-
-	skipTxn := make(map[int64]struct{})
-
-	// Reverse transfers BEFORE purging
-	for _, tr := range trs {
-		inflow, err := s.txnRepo.FindTransactionByID(ctx, tx, tr.TransactionInflowID, userID, false)
-		if err != nil {
-			tx.Rollback()
-			return apperr.Wrap(apperr.Internal, "failed to find inflow transaction for import transfer reversal", err)
-		}
-		outflow, err := s.txnRepo.FindTransactionByID(ctx, tx, tr.TransactionOutflowID, userID, false)
-		if err != nil {
-			tx.Rollback()
-			return apperr.Wrap(apperr.Internal, "failed to find outflow transaction for import transfer reversal", err)
-		}
-
-		skipTxn[inflow.ID] = struct{}{}
-		skipTxn[outflow.ID] = struct{}{}
-
-		fromAcc, err := s.accRepo.FindAccountByID(ctx, tx, outflow.AccountID, userID, false)
-		if err != nil {
-			tx.Rollback()
-			return apperr.Wrap(apperr.Internal, "failed to find source account for import transfer reversal", err)
-		}
-		if err := utils.ValidateAccount(fromAcc, "source"); err != nil {
-			tx.Rollback()
-			return err
-		}
-		toAcc, err := s.accRepo.FindAccountByID(ctx, tx, inflow.AccountID, userID, false)
-		if err != nil {
-			tx.Rollback()
-			return apperr.Wrap(apperr.Internal, "failed to find destination account for import transfer reversal", err)
-		}
-		if err := utils.ValidateAccount(toAcc, "destination"); err != nil {
-			tx.Rollback()
-			return err
-		}
-
-		touch(fromAcc, outflow.TxnDate)
-		touch(toAcc, outflow.TxnDate)
-
-		// Reverse the balance changes
-		if err := s.updateDailyCash(ctx, tx, fromAcc, outflow.TxnDate, "expense", outflow.Amount.Neg(), false); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if err := s.updateDailyCash(ctx, tx, toAcc, outflow.TxnDate, "income", outflow.Amount.Neg(), false); err != nil {
-			tx.Rollback()
-			return err
-		}
-	}
-
-	// Reverse regular transactions BEFORE purging
+	// Both legs of an imported transfer carry the import ID, so the transactions name every
+	// touched account
+	earliest := make(map[int64]time.Time, len(accountIDs))
 	for _, t := range txns {
-		if _, ok := skipTxn[t.ID]; ok {
-			continue
+		if from, ok := earliest[t.AccountID]; !ok || t.TxnDate.Before(from) {
+			earliest[t.AccountID] = t.TxnDate
 		}
-		if t.TransactionType == models.TxnTypeTransfer {
-			continue
-		}
+	}
 
-		acc, err := s.accRepo.FindAccountByID(ctx, tx, t.AccountID, userID, false)
+	accounts := make([]*models.Account, 0, len(earliest))
+	for accID := range earliest {
+		acc, err := s.accRepo.FindAccountByID(ctx, tx, accID, userID, false)
 		if err != nil {
 			tx.Rollback()
-			return apperr.Wrap(apperr.Internal, "failed to find account for import transaction reversal", err)
+			return apperr.Wrap(apperr.Internal, "failed to find account for import delete", err)
 		}
 		if err := utils.ValidateAccount(acc, ""); err != nil {
 			tx.Rollback()
 			return err
 		}
-
-		touch(acc, t.TxnDate)
-
-		// Reverse cash
-		amt := t.Amount.Neg()
-		if err := s.updateDailyCash(ctx, tx, acc, t.TxnDate, t.Direction, amt, false); err != nil {
-			tx.Rollback()
-			return err
-		}
+		accounts = append(accounts, acc)
 	}
 
 	// hard delete the data
@@ -3306,12 +3125,8 @@ func (s *ImportService) deleteTxnImport(ctx context.Context, userID int64, imp *
 	}
 
 	// Recompute balances and snapshots for all touched accounts
-	for _, at := range touched {
-		if at == nil || at.acc == nil || at.minAs.IsZero() {
-			continue
-		}
-
-		if err := s.frontfillBalances(ctx, tx, at.acc.UserID, at.acc.ID, at.acc.Currency, at.minAs); err != nil {
+	for _, acc := range accounts {
+		if err := s.frontfillBalances(ctx, tx, userID, acc.ID, acc.Currency, earliest[acc.ID]); err != nil {
 			tx.Rollback()
 			return err
 		}
