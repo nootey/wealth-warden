@@ -15,6 +15,11 @@ type TradeExchangeRateKey struct {
 	Day      string
 }
 
+type TickerDayKey struct {
+	Ticker string
+	Day    string
+}
+
 func NewTradeExchangeRateKey(trade models.InvestmentTrade) TradeExchangeRateKey {
 	return TradeExchangeRateKey{
 		From: trade.Currency,
