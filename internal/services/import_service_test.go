@@ -343,6 +343,65 @@ func (s *ImportServiceSuite) TestParseBankStatementsMergesFiles() {
 	s.Equal("TX3", *payload.Txns[2].ExternalTxnID)
 }
 
+// Snapshots are rebuilt once per account at the end, so every day must still match the
+// transactions, in the account's own currency, and a delete must undo it all.
+func (s *ImportServiceSuite) TestImportTransferAndDeleteKeepSnapshotsRight() {
+	s.T().Cleanup(func() { _ = os.RemoveAll("storage") })
+	svc := s.TC.App.ImportService
+	first := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -20)
+
+	open := func(name string, typeID, amount int64) int64 {
+		balance := decimal.NewFromInt(amount)
+		id, err := s.TC.App.AccountService.InsertAccount(s.Ctx, seedUserID, &models.AccountReq{
+			Name: name, AccountTypeID: typeID, Balance: &balance, OpenedAt: first.AddDate(0, 0, -5),
+		})
+		s.Require().NoError(err)
+		return id
+	}
+	checkingID, brokerID := open("Checking", checkingTypeID, 1000), open("Broker", 5, 100)
+	s.Require().NoError(s.TC.DB.Exec("UPDATE accounts SET currency = 'USD' WHERE id = ?", brokerID).Error)
+
+	row := func(kind, category, amount string, day int) models.JSONTxn {
+		return models.JSONTxn{TransactionType: kind, Category: category, Amount: amount, Currency: "EUR", TxnDate: first.AddDate(0, 0, day)}
+	}
+	impID, err := svc.ImportTransactions(s.Ctx, seedUserID, checkingID, "custom", models.TxnImportPayload{
+		Identifier:          "snapshots",
+		GeneratedAt:         time.Now().UTC(),
+		Txns:                []models.JSONTxn{row("expense", "food", "30", 10), row("income", "pay", "200", 2)},
+		InvestmentTransfers: []models.JSONTxn{row("investments", "etf", "50", 8), row("investments", "etf", "20", 4)},
+	})
+	s.Require().NoError(err)
+	s.Require().NoError(svc.RunImportTransactions(s.Ctx, seedUserID, impID, checkingID, "custom"))
+	s.Require().NoError(svc.RunTransferInvestments(s.Ctx, seedUserID, impID, checkingID,
+		[]models.TransferMapping{{Name: "etf", AccountID: brokerID}}))
+
+	assertDays := func(accID int64, currency string, want map[int]int64) {
+		for day, amount := range want {
+			var snap models.BalanceSnapshot
+			s.Require().NoError(s.TC.DB.Where("account_id = ? AND as_of = ?", accID, first.AddDate(0, 0, day)).First(&snap).Error)
+			s.True(decimal.NewFromInt(amount).Equal(snap.EndBalance), "account %d day %d: want %d, got %s", accID, day, amount, snap.EndBalance)
+			s.Equal(currency, snap.Currency, "account %d day %d", accID, day)
+		}
+	}
+	assertBalance := func(accID, want int64) {
+		var bal models.Balance
+		s.Require().NoError(s.TC.DB.Where("account_id = ?", accID).First(&bal).Error)
+		s.True(decimal.NewFromInt(want).Equal(bal.Balance), "account %d: want %d, got %s", accID, want, bal.Balance)
+	}
+
+	assertDays(checkingID, "EUR", map[int]int64{1: 1000, 2: 1200, 4: 1180, 8: 1130, 10: 1100, 20: 1100})
+	assertDays(brokerID, "USD", map[int]int64{4: 120, 8: 170, 20: 170})
+	assertBalance(checkingID, 1100)
+	assertBalance(brokerID, 170)
+
+	s.Require().NoError(svc.RunImportDelete(s.Ctx, seedUserID, impID))
+
+	assertDays(checkingID, "EUR", map[int]int64{1: 1000, 2: 1000, 8: 1000, 20: 1000})
+	assertDays(brokerID, "USD", map[int]int64{4: 100, 8: 100, 20: 100})
+	assertBalance(checkingID, 1000)
+	assertBalance(brokerID, 100)
+}
+
 // Bank imports are listed next to custom ones, so deleting one must remove its rows and the import itself.
 func (s *ImportServiceSuite) TestDeleteBankImport() {
 	s.T().Cleanup(func() { _ = os.RemoveAll("storage") })
