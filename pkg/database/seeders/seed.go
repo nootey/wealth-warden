@@ -51,9 +51,20 @@ func clearStorage() error {
 		if slices.Contains(whitelist, entry.Name()) {
 			continue
 		}
-		err = os.RemoveAll(filepath.Join(storagePath, entry.Name()))
-		if err != nil {
-			return fmt.Errorf("failed to remove %s: %w", entry.Name(), err)
+
+		// In Docker these folders are volumes, which can be emptied but not removed
+		paths := []string{filepath.Join(storagePath, entry.Name())}
+		if entry.IsDir() {
+			paths, err = filepath.Glob(filepath.Join(paths[0], "*"))
+			if err != nil {
+				return fmt.Errorf("failed to list %s: %w", entry.Name(), err)
+			}
+		}
+
+		for _, path := range paths {
+			if err := os.RemoveAll(path); err != nil {
+				return fmt.Errorf("failed to remove %s: %w", path, err)
+			}
 		}
 	}
 
