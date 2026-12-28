@@ -827,6 +827,8 @@ func (s *ImportServiceSuite) TestTradeImportFailsWithoutExchangeRate() {
 	accID, impID, err := s.runTradeImport(&tradePriceFetcher{failRateTo: "EUR"})
 	s.Require().Error(err, "a missing rate must not book the trade at 1.0")
 	s.Contains(err.Error(), "USD to EUR")
+	var appErr *apperr.Error
+	s.Require().NotErrorAs(err, &appErr, "an apperr makes the job delete the file, so a retry would fail")
 
 	var trades int64
 	s.Require().NoError(s.TC.DB.Model(&models.InvestmentTrade{}).Where("import_id = ?", impID).Count(&trades).Error)
@@ -839,6 +841,8 @@ func (s *ImportServiceSuite) TestTradeImportFailsWithoutExchangeRate() {
 	var imp models.Import
 	s.Require().NoError(s.TC.DB.First(&imp, impID).Error)
 	s.Equal(models.ImportStatusFailed, imp.Status)
+	s.Require().NotNil(imp.Error)
+	s.Contains(*imp.Error, "No exchange rate from USD to EUR", "the user must see the reason")
 }
 
 func (s *ImportServiceSuite) TestImportRulesRejectsInvalidCondition() {

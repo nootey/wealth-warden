@@ -2764,8 +2764,10 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 			}
 			rate, err := s.priceFetcher.GetExchangeRateOnDate(ctx, txn.Currency, to, tradeDay)
 			if err != nil {
-				s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.String("from", txn.Currency), zap.String("to", to))
-				return apperr.Wrap(apperr.Validation, fmt.Sprintf("No exchange rate from %s to %s on %s", txn.Currency, to, day), err)
+				reason := fmt.Sprintf("No exchange rate from %s to %s on %s", txn.Currency, to, day)
+				s.markImportFailed(ctx, userID, importID, apperr.Wrap(apperr.Validation, reason, err), zap.Int("row", i))
+				// Not an apperr: the job deletes the file for those, and then the user cannot retry it
+				return fmt.Errorf("%s: %w", reason, err)
 			}
 			exchangeRates[rateKey] = decimal.NewFromFloat(rate)
 		}
