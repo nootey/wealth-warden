@@ -1146,24 +1146,21 @@ func (s *InvestmentService) DeleteInvestmentAsset(ctx context.Context, userID in
 		return ErrAssetChanged
 	}
 
-	earliestTxnDate, err := s.repo.GetEarliestTradeDate(ctx, tx, id, userID)
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		tx.Rollback()
-		return err
-	}
-
-	// Reverse all cash flows written by trades for this asset
-	allTrades, err := s.repo.FindAllTradesByAssetID(ctx, tx, id, userID)
+	earliestDate, err := s.repo.GetEarliestActivityDate(ctx, tx, id, userID)
 	if err != nil {
 		tx.Rollback()
 		return err
 	}
 
-	for _, trade := range allTrades {
-		if err := s.unlinkTradeTransaction(ctx, tx, userID, trade); err != nil {
-			tx.Rollback()
-			return err
-		}
+	// Reverse all cash flows written by trades and dividends for this asset
+	cashTxnIDs, err := s.repo.FindCashTransactionIDsByAssets(ctx, tx, userID, id)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := s.txnRepo.DeleteTransactions(ctx, tx, cashTxnIDs, userID); err != nil {
+		tx.Rollback()
+		return err
 	}
 
 	// Bulk delete all trades for this asset
@@ -1178,9 +1175,9 @@ func (s *InvestmentService) DeleteInvestmentAsset(ctx context.Context, userID in
 		return err
 	}
 
-	// Rebuild balances and snapshots from the earliest trade date
-	if !earliestTxnDate.IsZero() {
-		if err := s.balanceRepo.RebuildBalances(ctx, tx, userID, asset.AccountID, asset.Account.Currency, earliestTxnDate); err != nil {
+	// Rebuild balances and snapshots from the earliest trade or income date
+	if earliestDate != nil {
+		if err := s.balanceRepo.RebuildBalances(ctx, tx, userID, asset.AccountID, asset.Account.Currency, *earliestDate); err != nil {
 			tx.Rollback()
 			return err
 		}
@@ -1188,6 +1185,13 @@ func (s *InvestmentService) DeleteInvestmentAsset(ctx context.Context, userID in
 
 	if err := tx.Commit().Error; err != nil {
 		return err
+	}
+
+	if earliestDate != nil {
+		if err := s.balanceRepo.UpdateSnapshotMarketValues(ctx, nil, userID, earliestDate); err != nil {
+			s.logger.Warn("Failed to refresh market values after asset delete",
+				zap.Error(err), zap.Int64("user_id", userID), zap.Int64("asset_id", id))
+		}
 	}
 
 	changes := utils.InitChanges()
@@ -1290,6 +1294,11 @@ func (s *InvestmentService) DeleteInvestmentTrade(ctx context.Context, userID in
 
 	if err := tx.Commit().Error; err != nil {
 		return err
+	}
+
+	if err := s.balanceRepo.UpdateSnapshotMarketValues(ctx, nil, userID, &txnDate); err != nil {
+		s.logger.Warn("Failed to refresh market values after trade delete",
+			zap.Error(err), zap.Int64("user_id", userID), zap.Int64("trade_id", id))
 	}
 
 	changes := utils.InitChanges()
@@ -1699,7 +1708,18 @@ func (s *InvestmentService) DeleteInvestmentIncome(ctx context.Context, userID i
 		return err
 	}
 
-	return tx.Commit().Error
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+
+	if income.IncomeType == models.IncomeTypeStaking {
+		if err := s.balanceRepo.UpdateSnapshotMarketValues(ctx, nil, userID, &incomeDate); err != nil {
+			s.logger.Warn("Failed to refresh market values after income delete",
+				zap.Error(err), zap.Int64("user_id", userID), zap.Int64("income_id", id))
+		}
+	}
+
+	return nil
 }
 
 func (s *InvestmentService) BackfillTickerPriceHistory(ctx context.Context, ticker string, from, to time.Time) error {
@@ -2037,7 +2057,16 @@ func (s *InvestmentService) MigrateZeroCostTradesForAsset(ctx context.Context, u
 		return err
 	}
 
-	return tx.Commit().Error
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+
+	if err := s.balanceRepo.UpdateSnapshotMarketValues(ctx, nil, userID, &earliestDate); err != nil {
+		s.logger.Warn("Failed to refresh market values after zero-cost trade migration",
+			zap.Error(err), zap.Int64("user_id", userID), zap.Int64("asset_id", assetID))
+	}
+
+	return nil
 }
 
 func (s *InvestmentService) BackfillIncomeExchangeRates(ctx context.Context, userID int64) (updated, skipped int, err error) {

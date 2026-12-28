@@ -3466,6 +3466,16 @@ func (s *ImportService) deleteTradesImport(ctx context.Context, userID int64, im
 		return fmt.Errorf("failed to find assets: %w", err)
 	}
 
+	assetIDs := make([]int64, 0, len(assets))
+	for _, asset := range assets {
+		assetIDs = append(assetIDs, asset.ID)
+	}
+	cashTxnIDs, err := s.investmentRepo.FindCashTransactionIDsByAssets(ctx, tx, userID, assetIDs...)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to find cash transactions: %w", err)
+	}
+
 	for _, asset := range assets {
 		affectedAccountIDs[asset.AccountID] = true
 		if err := s.investmentRepo.DeleteAllTradesForAsset(ctx, tx, asset.ID, userID); err != nil {
@@ -3485,6 +3495,9 @@ func (s *ImportService) deleteTradesImport(ctx context.Context, userID int64, im
 	}
 
 	for _, trade := range trades {
+		if trade.TransactionID != nil {
+			cashTxnIDs = append(cashTxnIDs, *trade.TransactionID)
+		}
 		// Capture account ID before deleting the trade.
 		asset, err := s.investmentRepo.FindInvestmentAssetByID(ctx, tx, trade.AssetID, userID)
 		if err == nil {
@@ -3498,6 +3511,11 @@ func (s *ImportService) deleteTradesImport(ctx context.Context, userID int64, im
 			tx.Rollback()
 			return err
 		}
+	}
+
+	if err := s.txnRepo.DeleteTransactions(ctx, tx, cashTxnIDs, userID); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to delete cash transactions: %w", err)
 	}
 
 	if err := s.repo.DeleteImport(ctx, tx, imp.ID, userID); err != nil {

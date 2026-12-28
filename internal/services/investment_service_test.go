@@ -2407,3 +2407,84 @@ func (s *InvestmentServiceTestSuite) TestUpdateSnapshotMarketValues_FromDateBoun
 		s.Truef(want.Equal(marketValueOn(n)), "day %d not recomputed, got %s", n, marketValueOn(n))
 	}
 }
+
+// A delete must also take the holding out of the net worth of past days, not only today's.
+func (s *InvestmentServiceTestSuite) TestDeletes_RefreshPastMarketValues() {
+	svc := s.TC.App.InvestmentService
+	userID := seedUserID
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	tradeDate := today.AddDate(0, 0, -5)
+	pastDay := today.AddDate(0, 0, -3)
+
+	s.Require().NoError(s.TC.DB.Create(&[]models.TickerPriceHistory{
+		{Ticker: "BTC-EUR", AsOf: tradeDate, Price: decimal.NewFromInt(10), Currency: "EUR"},
+		{Ticker: "BTC-USD", AsOf: tradeDate, Price: decimal.NewFromInt(10), Currency: "EUR"},
+	}).Error)
+
+	setup := func(name, ticker string) (accID, assetID, tradeID, stakingID int64) {
+		balance := decimal.NewFromInt(100000)
+		accID, err := s.TC.App.AccountService.InsertAccount(s.Ctx, userID, &models.AccountReq{
+			Name: name, AccountTypeID: 5, Balance: &balance, OpenedAt: tradeDate,
+		})
+		s.Require().NoError(err)
+		assetID = s.newAsset(userID, accID, ticker, name, models.InvestmentCrypto)
+
+		tradeID, err = svc.InsertInvestmentTrade(s.Ctx, userID, &models.InvestmentTradeReq{
+			AssetID: assetID, TxnDate: tradeDate, TradeType: models.InvestmentBuy,
+			Quantity: decimal.NewFromInt(4), PricePerUnit: decimal.NewFromInt(10), Currency: "EUR",
+		})
+		s.Require().NoError(err)
+
+		staked := decimal.NewFromInt(1)
+		stakingID, err = svc.CreateInvestmentIncome(s.Ctx, userID, &models.InvestmentIncomeReq{
+			AssetID: assetID, TxnDate: tradeDate, IncomeType: models.IncomeTypeStaking, Quantity: &staked, Currency: "EUR",
+		})
+		s.Require().NoError(err)
+
+		s.Require().NoError(svc.UpdateSnapshotMarketValues(s.Ctx, userID, tradeDate))
+		s.assertMarketValue(accID, pastDay, 50)
+		return accID, assetID, tradeID, stakingID
+	}
+
+	accID, _, tradeID, stakingID := setup("Coin A", "BTC-EUR")
+	s.Require().NoError(svc.DeleteInvestmentIncome(s.Ctx, userID, stakingID))
+	s.assertMarketValue(accID, pastDay, 40)
+	s.Require().NoError(svc.DeleteInvestmentTrade(s.Ctx, userID, tradeID))
+	s.assertMarketValue(accID, pastDay, 0)
+
+	accID, assetID, _, _ := setup("Coin B", "BTC-EUR")
+	s.Require().NoError(svc.DeleteInvestmentAsset(s.Ctx, userID, assetID))
+	s.assertMarketValue(accID, pastDay, 0)
+
+	srcID, _, _, _ := setup("Coin C", "BTC-EUR")
+	dstID, _, _, _ := setup("Coin D", "BTC-USD")
+	s.Require().NoError(s.TC.App.AccountService.MergeAccount(s.Ctx, userID, srcID, dstID))
+	s.assertMarketValue(srcID, pastDay, 0)
+	s.assertMarketValue(dstID, pastDay, 100)
+}
+
+func (s *InvestmentServiceTestSuite) assertMarketValue(accID int64, day time.Time, want int64) {
+	s.T().Helper()
+	var snap models.BalanceSnapshot
+	s.Require().NoError(s.TC.DB.Where("account_id = ? AND as_of = ?", accID, day).First(&snap).Error)
+	s.True(decimal.NewFromInt(want).Equal(snap.MarketValue), "want market value %d, got %s", want, snap.MarketValue)
+}
+
+func (s *InvestmentServiceTestSuite) TestDeleteInvestmentAsset_RemovesDividendCash() {
+	svc := s.TC.App.InvestmentService
+	accID := s.newInvestmentAccount(seedUserID, "Dividends")
+	assetID := s.newAsset(seedUserID, accID, "IWDA.AS", "iShares Core MSCI World", models.InvestmentStock)
+
+	dividend := decimal.NewFromInt(100)
+	_, err := svc.CreateInvestmentIncome(s.Ctx, seedUserID, &models.InvestmentIncomeReq{
+		AssetID: assetID, TxnDate: time.Now().UTC().Truncate(24 * time.Hour), IncomeType: models.IncomeTypeDividend,
+		Amount: &dividend, Currency: "EUR",
+	})
+	s.Require().NoError(err)
+
+	s.Require().NoError(svc.DeleteInvestmentAsset(s.Ctx, seedUserID, assetID))
+
+	var bal models.Balance
+	s.Require().NoError(s.TC.DB.Where("account_id = ?", accID).First(&bal).Error)
+	s.True(decimal.NewFromInt(1000000).Equal(bal.Balance), "dividend cash should be gone, got %s", bal.Balance)
+}

@@ -1592,6 +1592,17 @@ func (s *AccountService) MergeAccount(ctx context.Context, userID, sourceID, des
 		return err
 	}
 
+	if srcType == "investment" || srcType == "crypto" {
+		marketValuesFrom := srcOpeningDate
+		if dstOpeningDay.Before(marketValuesFrom) {
+			marketValuesFrom = dstOpeningDay
+		}
+		if err := s.balanceRepo.UpdateSnapshotMarketValues(ctx, nil, userID, &marketValuesFrom); err != nil {
+			s.logger.Warn("Failed to refresh market values after account merge",
+				zap.Error(err), zap.Int64("user_id", userID), zap.Int64("destination_id", destinationID))
+		}
+	}
+
 	changes := utils.InitChanges()
 	utils.CompareChanges(srcAcc.Name, "", changes, "source_account")
 	utils.CompareChanges("", dstAcc.Name, changes, "destination_account")
