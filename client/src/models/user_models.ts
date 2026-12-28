@@ -6,6 +6,7 @@ export interface User {
   role_id?: number;
   role?: Role;
   has_completed_setup: boolean;
+  features?: string[];
   deleted_at?: Date | null;
 }
 

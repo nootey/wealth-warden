@@ -38,6 +38,7 @@ type AuthService struct {
 	userRepo      repositories.UserRepositoryInterface
 	roleRepo      repositories.RolePermissionRepositoryInterface
 	settingsRepo  repositories.SettingsRepositoryInterface
+	flagRepo      repositories.FeatureFlagRepositoryInterface
 	jobDispatcher jobqueue.Dispatcher
 	mailer        *mailer.Mailer
 	sessionStore  *sessions.Store
@@ -49,6 +50,7 @@ func NewAuthService(
 	userRepo *repositories.UserRepository,
 	roleRepo *repositories.RolePermissionRepository,
 	settingsRepo *repositories.SettingsRepository,
+	flagRepo *repositories.FeatureFlagRepository,
 	jobDispatcher jobqueue.Dispatcher,
 	mailer *mailer.Mailer,
 	sessionStore *sessions.Store,
@@ -59,6 +61,7 @@ func NewAuthService(
 		userRepo:      userRepo,
 		roleRepo:      roleRepo,
 		settingsRepo:  settingsRepo,
+		flagRepo:      flagRepo,
 		jobDispatcher: jobDispatcher,
 		mailer:        mailer,
 		sessionStore:  sessionStore,
@@ -207,6 +210,12 @@ func (s *AuthService) GetCurrentUser(ctx context.Context, userID int64) (*models
 		return nil, apperr.Wrap(apperr.Internal, "failed to find current session user", repoError)
 	}
 
+	features, err := s.flagRepo.FindEnabledKeys(ctx, nil, userID)
+	if err != nil {
+		return nil, apperr.Wrap(apperr.Internal, "failed to find feature flags for current user", err)
+	}
+	user.Features = features
+
 	return user, nil
 }
 
@@ -272,12 +281,12 @@ func (s *AuthService) ValidateInvitation(ctx context.Context, hash string) error
 
 func (s *AuthService) SignUp(ctx context.Context, form models.RegisterForm, userAgent, ip string) (int64, error) {
 	// Validation
-	settings, err := s.settingsRepo.FetchGeneralSettings(ctx, nil)
+	signupsAllowed, err := s.flagRepo.IsEnabled(ctx, nil, models.FeatureAllowSignups, 0)
 	if err != nil {
 		return 0, err
 	}
 
-	if !settings.AllowSignups {
+	if !signupsAllowed {
 		return 0, ErrSignupsDisabled
 	}
 

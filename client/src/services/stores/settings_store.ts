@@ -10,6 +10,9 @@ export const useSettingsStore = defineStore("settings", {
     async getGeneralSettings() {
       return await apiClient.get(`${this.apiPrefix}`);
     },
+    async updateGeneralSettings(settings: object) {
+      return await apiClient.put(`${this.apiPrefix}`, settings);
+    },
     async getUserSettings() {
       return await apiClient.get(`${this.apiPrefix}/users`);
     },

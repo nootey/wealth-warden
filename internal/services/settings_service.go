@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"time"
 	_ "time/tzdata"
 	"wealth-warden/internal/apperr"
@@ -21,6 +22,7 @@ import (
 
 type SettingsServiceInterface interface {
 	FetchGeneralSettings(ctx context.Context) (*models.SettingsGeneral, error)
+	UpdateGeneralSettings(ctx context.Context, userID int64, req models.GeneralSettingsReq) error
 	FetchUserSettings(ctx context.Context, userID int64) (*models.SettingsUser, error)
 	FetchAvailableTimezones(ctx context.Context) ([]models.TimezoneInfo, error)
 	FetchAvailableCurrencies(ctx context.Context) ([]models.CurrencyInfo, error)
@@ -66,6 +68,46 @@ func abs(n int) int {
 
 func (s *SettingsService) FetchGeneralSettings(ctx context.Context) (*models.SettingsGeneral, error) {
 	return s.repo.FetchGeneralSettings(ctx, nil)
+}
+
+func (s *SettingsService) UpdateGeneralSettings(ctx context.Context, userID int64, req models.GeneralSettingsReq) error {
+	existing, err := s.repo.FetchGeneralSettings(ctx, nil)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperr.Wrap(apperr.NotFound, "Settings not found", err)
+		}
+		return err
+	}
+
+	settings := models.SettingsGeneral{
+		ID:              existing.ID,
+		DefaultLocale:   req.DefaultLocale,
+		DefaultTZ:       req.DefaultTZ,
+		MaxUserAccounts: req.MaxUserAccounts,
+	}
+	if req.SupportEmail != "" {
+		settings.SupportEmail = &req.SupportEmail
+	}
+
+	if err := s.repo.UpdateGeneralSettings(ctx, nil, settings); err != nil {
+		return err
+	}
+
+	changes := utils.InitChanges()
+	utils.CompareChanges(utils.SafeString(existing.SupportEmail), utils.SafeString(settings.SupportEmail), changes, "support_email")
+	utils.CompareChanges(existing.DefaultLocale, settings.DefaultLocale, changes, "default_locale")
+	utils.CompareChanges(existing.DefaultTZ, settings.DefaultTZ, changes, "default_timezone")
+	utils.CompareChanges(strconv.Itoa(existing.MaxUserAccounts), strconv.Itoa(settings.MaxUserAccounts), changes, "max_user_accounts")
+	if !changes.HasChanges() {
+		return nil
+	}
+
+	return s.jobDispatcher.Dispatch(ctx, jobqueue.ActivityLogArgs{
+		Event:    "update",
+		Category: "general_settings",
+		Payload:  changes,
+		Causer:   &userID,
+	})
 }
 
 func (s *SettingsService) FetchUserSettings(ctx context.Context, userID int64) (*models.SettingsUser, error) {

@@ -21,6 +21,7 @@ type User struct {
 	RoleID            int64          `gorm:"not null" json:"role_id"`
 	Role              Role           `gorm:"foreignKey:RoleID" json:"role"`
 	HasCompletedSetup bool           `gorm:"not null;default:false" json:"has_completed_setup"`
+	Features          []string       `gorm:"-" json:"features,omitempty"`
 	CreatedAt         time.Time      `json:"created_at"`
 	UpdatedAt         time.Time      `json:"updated_at"`
 	DeletedAt         gorm.DeletedAt `gorm:"index" json:"-"`

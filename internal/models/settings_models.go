@@ -5,7 +5,6 @@ import "time"
 type SettingsGeneral struct {
 	ID              int64     `gorm:"primaryKey" json:"id"`
 	SupportEmail    *string   `gorm:"column:support_email" json:"support_email"`
-	AllowSignups    bool      `gorm:"column:allow_signups" json:"allow_signups"`
 	DefaultLocale   string    `gorm:"column:default_locale" json:"default_locale"`
 	DefaultTZ       string    `gorm:"column:default_timezone" json:"default_timezone"`
 	MaxUserAccounts int       `gorm:"column:max_accounts_per_user" json:"max_user_accounts"`
@@ -43,6 +42,13 @@ type TimezoneInfo struct {
 type CurrencyInfo struct {
 	Value string `json:"value"` // ISO 4217 code, e.g., "EUR"
 	Label string `json:"label"` // e.g., "EUR - Euro"
+}
+
+type GeneralSettingsReq struct {
+	SupportEmail    string `json:"support_email" validate:"omitempty,email,max=255"`
+	DefaultLocale   string `json:"default_locale" validate:"required,max=20"`
+	DefaultTZ       string `json:"default_timezone" validate:"required,timezone"`
+	MaxUserAccounts int    `json:"max_user_accounts" validate:"min=1,max=32767"`
 }
 
 type PreferenceSettingsReq struct {

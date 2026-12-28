@@ -23,6 +23,7 @@ type ServiceContainer struct {
 	SessionStore        *sessions.Store
 	AuthzService        *authz.Service
 	BackofficeService   *services.BackofficeService
+	FeatureFlagService  *services.FeatureFlagService
 	JobService          *services.JobService
 	AuthService         *services.AuthService
 	UserService         *services.UserService
@@ -69,6 +70,7 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 
 	// Initialize repositories
 	backOfficeRepo := repositories.NewBackofficeRepository(db)
+	featureFlagRepo := repositories.NewFeatureFlagRepository(db)
 	jobRepo := repositories.NewJobRepository(db)
 	loggingRepo := repositories.NewLoggingRepository(db)
 	userRepo := repositories.NewUserRepository(db)
@@ -88,7 +90,7 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 
 	// Initialize services
 	loggingService := services.NewLoggingService(loggingRepo)
-	authService := services.NewAuthService(logger.Named("auth_srv"), userRepo, roleRepo, settingsRepo, jobDispatcher, mail, sessionStore, cfg.Release)
+	authService := services.NewAuthService(logger.Named("auth_srv"), userRepo, roleRepo, settingsRepo, featureFlagRepo, jobDispatcher, mail, sessionStore, cfg.Release)
 	roleService := services.NewRolePermissionService(logger.Named("role_srv"), roleRepo, jobDispatcher, authzSvc)
 	userService := services.NewUserService(logger.Named("user_srv"), userRepo, roleRepo, jobDispatcher, mail, sessionStore, authzSvc)
 	accountService := services.NewAccountService(logger.Named("account_srv"), accountRepo, balanceRepo, transactionRepo, settingsRepo, savingsRepo, investmentRepo, jobDispatcher, priceFetcher)
@@ -102,6 +104,7 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 	rulesService := services.NewRulesService(rulesRepo, transactionRepo, jobDispatcher)
 	analyticsService := services.NewAnalyticsService(analyticsRepo, accountRepo, transactionRepo, settingsRepo, savingsRepo, investmentRepo, jobDispatcher)
 	backOfficeService := services.NewBackofficeService(logger.Named("backoffice_srv"), jobDispatcher, backOfficeRepo, investmentService)
+	featureFlagService := services.NewFeatureFlagService(featureFlagRepo, jobDispatcher)
 	jobService := services.NewJobService(logger.Named("job_srv"), jobRepo, jobManager, jobDispatcher, hub)
 	savingsService := services.NewSavingsService(savingsRepo, accountRepo, balanceRepo, jobDispatcher)
 	notificationService := services.NewNotificationService(notificationRepo)
@@ -113,6 +116,7 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 		DB:                  db,
 		SessionStore:        sessionStore,
 		BackofficeService:   backOfficeService,
+		FeatureFlagService:  featureFlagService,
 		JobService:          jobService,
 		AuthzService:        authzSvc,
 		AuthService:         authService,
