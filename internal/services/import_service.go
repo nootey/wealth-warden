@@ -2687,6 +2687,7 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 	defer func() {
 		if p := recover(); p != nil {
 			tx.Rollback()
+			s.markImportFailed(ctx, userID, importID, nil)
 			panic(p)
 		}
 	}()
@@ -2779,11 +2780,15 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 			return apperr.Wrap(apperr.Validation, fmt.Sprintf("A row has an invalid amount: %q", txn.Amount), err)
 		}
 
-		fee, err := decimal.NewFromString(*txn.Fee)
-		if err != nil {
-			s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("account_id", cAccID))
-			_ = tx.Rollback()
-			return apperr.Wrap(apperr.Validation, fmt.Sprintf("A row has an invalid fee: %q", txn.Amount), err)
+		fee := decimal.Zero
+		if txn.Fee != nil {
+			fee, err = decimal.NewFromString(*txn.Fee)
+			if err != nil {
+				err = apperr.Wrap(apperr.Validation, fmt.Sprintf("A row has an invalid fee: %q", *txn.Fee), err)
+				s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("account_id", cAccID))
+				_ = tx.Rollback()
+				return err
+			}
 		}
 
 		// Dates in the import JSON are UTC - extract the date component directly

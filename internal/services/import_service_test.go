@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -748,6 +749,58 @@ func (s *ImportServiceSuite) TestImportRulesSkipsDuplicateConditionsAndActions()
 
 // An imported rule with a malformed condition must fail the same validation the API
 // enforces on InsertRule, not silently persist a rule that can never match.
+func (s *ImportServiceSuite) TestTradeImportFee() {
+	s.T().Cleanup(func() { _ = os.RemoveAll("storage") })
+	prices := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"chart":{"result":[{"meta":{"symbol":"IWDA.AS","currency":"EUR"},"timestamp":[1700000000],"indicators":{"quote":[{"close":[100]}]}}]}}`))
+	}))
+	s.T().Cleanup(prices.Close)
+	s.T().Setenv("FINANCE_API_BASE_URL", prices.URL)
+
+	day := time.Date(time.Now().Year()-1, 3, 12, 0, 0, 0, 0, time.UTC)
+	balance := decimal.NewFromInt(1000)
+	accID, err := s.TC.App.AccountService.InsertAccount(s.Ctx, seedUserID, &models.AccountReq{
+		Name: "Broker", AccountTypeID: 5, Balance: &balance, OpenedAt: day.AddDate(0, 0, -5),
+	})
+	s.Require().NoError(err)
+	mappings := []models.TransferMapping{{Name: "IWDA", AccountID: accID}}
+
+	run := func(identifier string, fee *string) (models.Import, error) {
+		price := "110"
+		payload, err := json.Marshal(models.TxnImportPayload{
+			Identifier: identifier, GeneratedAt: time.Now().UTC(),
+			TradeTransfers: []models.JSONTxn{{TransactionType: "buy", Category: "IWDA", Amount: "1", Currency: "EUR", TxnDate: day, Fee: fee, TradePrice: &price}},
+		})
+		s.Require().NoError(err)
+		s.Require().NoError(s.TC.App.ImportService.TransferInvestmentsTrades(s.Ctx, seedUserID, payload, models.InvestmentTradesPayload{TradeMappings: mappings}))
+
+		var imp models.Import
+		s.Require().NoError(s.TC.DB.Where("user_id = ? AND sub_type = 'trades'", seedUserID).Last(&imp).Error)
+		runErr := s.TC.App.ImportService.RunTransferTrades(s.Ctx, seedUserID, imp.ID, mappings)
+		s.Require().NoError(s.TC.DB.First(&imp, imp.ID).Error)
+		return imp, runErr
+	}
+
+	badFee := "free"
+	imp, err := run("badfee", &badFee)
+	s.Require().Error(err)
+	s.Equal(models.ImportStatusFailed, imp.Status)
+	s.Require().NotNil(imp.Error)
+	s.Contains(*imp.Error, `invalid fee: "free"`)
+
+	imp, err = run("nofee", nil)
+	s.Require().NoError(err, "the fee is optional")
+	s.Equal(models.ImportStatusSuccess, imp.Status)
+
+	var trade models.InvestmentTrade
+	s.Require().NoError(s.TC.DB.Where("import_id = ?", imp.ID).First(&trade).Error)
+	s.True(trade.Fee.IsZero(), "got fee %s", trade.Fee)
+
+	var bal models.Balance
+	s.Require().NoError(s.TC.DB.Where("account_id = ?", accID).First(&bal).Error)
+	s.True(decimal.NewFromInt(890).Equal(bal.Balance), "got balance %s", bal.Balance)
+}
+
 func (s *ImportServiceSuite) TestImportRulesRejectsInvalidCondition() {
 	s.T().Cleanup(func() { _ = os.RemoveAll("storage") })
 
