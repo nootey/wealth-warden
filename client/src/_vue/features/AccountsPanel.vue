@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref } from "vue";
 import Decimal from "decimal.js";
 import AccountForm from "../components/forms/AccountForm.vue";
 import { useAccountStore } from "../../services/stores/account_store.ts";
@@ -7,11 +7,15 @@ import { useToastStore } from "../../services/stores/toast_store.ts";
 import { useSharedStore } from "../../services/stores/shared_store.ts";
 import vueHelper from "../../utils/vue_helper.ts";
 import type { Account } from "../../models/account_models.ts";
-import AccountDetails from "../components/data/AccountDetails.vue";
 import ShowLoading from "../components/base/ShowLoading.vue";
 import EmptyState from "../components/base/EmptyState.vue";
 import { colorForAccountType } from "../../style/theme/accountColors.ts";
 import { usePermissions } from "../../utils/use_permissions.ts";
+
+// Pulls in the chart code, so load it only when the dialog opens
+const AccountDetails = defineAsyncComponent(
+  () => import("../components/data/AccountDetails.vue"),
+);
 
 const props = withDefaults(
   defineProps<{
