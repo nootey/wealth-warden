@@ -101,3 +101,17 @@ func NormalizeTicker(raw string, investmentType models.InvestmentType) (string, 
 	}
 	return value, nil
 }
+
+// NormalizeImportTicker works out the symbol and type of an imported trade from its account type.
+// The importer targets Amsterdam-listed ETFs, so that exchange is the default.
+func NormalizeImportTicker(raw, accountType string) (string, models.InvestmentType, error) {
+	investmentType := models.InvestmentETF
+	if accountType == "crypto" {
+		investmentType = models.InvestmentCrypto
+	} else if !strings.Contains(raw, ".") {
+		raw += ".AS"
+	}
+
+	ticker, err := NormalizeTicker(raw, investmentType)
+	return ticker, investmentType, err
+}

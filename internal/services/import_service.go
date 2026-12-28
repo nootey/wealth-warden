@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 	"wealth-warden/internal/apperr"
-	"wealth-warden/internal/config"
 	"wealth-warden/internal/jobqueue"
 	"wealth-warden/internal/models"
 	"wealth-warden/internal/repositories"
@@ -58,6 +57,7 @@ type ImportService struct {
 	settingsRepo   repositories.SettingsRepositoryInterface
 	rulesRepo      repositories.RulesRepositoryInterface
 	jobDispatcher  jobqueue.Dispatcher
+	priceFetcher   finance.PriceFetcher
 }
 
 func NewImportService(
@@ -70,6 +70,7 @@ func NewImportService(
 	settingsRepo *repositories.SettingsRepository,
 	rulesRepo *repositories.RulesRepository,
 	jobDispatcher jobqueue.Dispatcher,
+	priceFetcher finance.PriceFetcher,
 ) *ImportService {
 	return &ImportService{
 		logger:         logger,
@@ -81,6 +82,7 @@ func NewImportService(
 		settingsRepo:   settingsRepo,
 		rulesRepo:      rulesRepo,
 		jobDispatcher:  jobDispatcher,
+		priceFetcher:   priceFetcher,
 	}
 }
 
@@ -2678,6 +2680,97 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 		return err
 	}
 
+	tradeToAccID := make(map[string]int64, len(payload.TradeMappings))
+	distinctAccIDs := make(map[int64]struct{})
+	for _, m := range payload.TradeMappings {
+		var id int64
+		switch {
+		case m.AccountID == 0:
+			continue
+		case m.AccountID != 0:
+			id = m.AccountID
+		}
+		if id == 0 {
+			continue
+		}
+		tradeToAccID[m.Name] = id
+		distinctAccIDs[id] = struct{}{}
+	}
+
+	if s.priceFetcher == nil {
+		err := errors.New("price fetch client not initialized")
+		s.markImportFailed(ctx, userID, importID, err)
+		return err
+	}
+
+	// Price and rate lookups are slow web calls, so they all run before the accounts get locked
+	accounts := make(map[int64]*models.Account, len(distinctAccIDs))
+	for id := range distinctAccIDs {
+		acc, err := s.accRepo.FindAccountByID(ctx, nil, id, userID, false)
+		if err != nil {
+			s.markImportFailed(ctx, userID, importID, err, zap.Int64("account_id", id))
+			return apperr.Wrap(apperr.Validation, fmt.Sprintf("Destination account %d does not exist", id), err)
+		}
+		accounts[id] = acc
+	}
+
+	datedPrices := make(map[utils.TickerDayKey]*finance.PriceData)
+	currentPrices := make(map[string]*finance.PriceData)
+	exchangeRates := make(map[utils.TradeExchangeRateKey]decimal.Decimal)
+
+	for i, txn := range txnPayload.TradeTransfers {
+		accID, ok := tradeToAccID[txn.Category]
+		if !ok {
+			continue
+		}
+		acc := accounts[accID]
+
+		ticker, investmentType, err := finance.NormalizeImportTicker(txn.Category, acc.AccountType.Type)
+		if err != nil {
+			s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("account_id", accID), zap.String("ticker", txn.Category))
+			return apperr.Wrap(apperr.Validation, fmt.Sprintf("A row has an invalid ticker: %q", txn.Category), err)
+		}
+
+		tradeDay := utils.AdjustToWeekday(txn.TxnDate.UTC().Truncate(24 * time.Hour))
+		day := tradeDay.Format("2006-01-02")
+
+		priceKey := utils.TickerDayKey{Ticker: ticker, Day: day}
+		if _, ok := datedPrices[priceKey]; !ok {
+			price, err := s.priceFetcher.GetAssetPriceOnDate(ctx, ticker, investmentType, tradeDay)
+			if err != nil {
+				s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.String("ticker", ticker))
+				return fmt.Errorf("failed to fetch price for %s on %s: %w", ticker, day, err)
+			}
+			datedPrices[priceKey] = price
+		}
+
+		if _, ok := currentPrices[ticker]; !ok {
+			price, err := s.priceFetcher.GetAssetPrice(ctx, ticker, investmentType)
+			if err != nil {
+				s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.String("ticker", ticker))
+				return fmt.Errorf("failed to fetch current price for %s: %w", ticker, err)
+			}
+			currentPrices[ticker] = price
+		}
+
+		for _, to := range []string{"USD", acc.Currency} {
+			rateKey := utils.TradeExchangeRateKey{From: txn.Currency, To: to, Day: day}
+			if _, ok := exchangeRates[rateKey]; ok {
+				continue
+			}
+			if txn.Currency == to {
+				exchangeRates[rateKey] = decimal.NewFromInt(1)
+				continue
+			}
+			rate, err := s.priceFetcher.GetExchangeRateOnDate(ctx, txn.Currency, to, tradeDay)
+			if err != nil {
+				s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.String("from", txn.Currency), zap.String("to", to))
+				return apperr.Wrap(apperr.Validation, fmt.Sprintf("No exchange rate from %s to %s on %s", txn.Currency, to, day), err)
+			}
+			exchangeRates[rateKey] = decimal.NewFromFloat(rate)
+		}
+	}
+
 	tx, err := s.repo.BeginTx(ctx)
 	if err != nil {
 		s.markImportFailed(ctx, userID, importID, err)
@@ -2702,23 +2795,6 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 		return err
 	}
 
-	tradeToAccID := make(map[string]int64, len(payload.TradeMappings))
-	distinctAccIDs := make(map[int64]struct{})
-	for _, m := range payload.TradeMappings {
-		var id int64
-		switch {
-		case m.AccountID == 0:
-			continue
-		case m.AccountID != 0:
-			id = m.AccountID
-		}
-		if id == 0 {
-			continue
-		}
-		tradeToAccID[m.Name] = id
-		distinctAccIDs[id] = struct{}{}
-	}
-
 	accCache := make(map[int64]*models.Account, len(distinctAccIDs))
 	for id := range distinctAccIDs {
 		acc, err := s.accRepo.FindAccountByID(ctx, tx, id, userID, true)
@@ -2741,19 +2817,6 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 		if t, ok := earliest[accID]; !ok || d.Before(t) {
 			earliest[accID] = d
 		}
-	}
-
-	cfg, err := config.LoadConfig()
-	if err != nil {
-		s.markImportFailed(ctx, userID, importID, err)
-		_ = tx.Rollback()
-		return fmt.Errorf("failed to load config: %w", err)
-	}
-	client, err := finance.NewPriceFetchClient(cfg.FinanceAPIBaseURL, s.logger)
-	if err != nil {
-		s.markImportFailed(ctx, userID, importID, err)
-		_ = tx.Rollback()
-		return fmt.Errorf("couldn't fetch price client: %w", err)
 	}
 
 	today := time.Now().UTC().Truncate(24 * time.Hour)
@@ -2794,24 +2857,23 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 
 		var asset models.InvestmentAsset
 
-		// Determine investment type and format ticker
-		var investmentType models.InvestmentType
-		rawTicker := txn.Category
-		if toAccount.AccountType.Type == "crypto" {
-			investmentType = models.InvestmentCrypto
-		} else {
-			investmentType = models.InvestmentETF
-			// This importer targets Amsterdam-listed ETFs; default the exchange when absent.
-			if !strings.Contains(rawTicker, ".") {
-				rawTicker += ".AS"
-			}
-		}
-
-		formattedTicker, err := finance.NormalizeTicker(rawTicker, investmentType)
+		formattedTicker, investmentType, err := finance.NormalizeImportTicker(txn.Category, toAccount.AccountType.Type)
 		if err != nil {
-			s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("account_id", cAccID), zap.String("ticker", rawTicker))
+			s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("account_id", cAccID), zap.String("ticker", txn.Category))
 			_ = tx.Rollback()
 			return apperr.Wrap(apperr.Validation, fmt.Sprintf("A row has an invalid ticker: %q", txn.Category), err)
+		}
+
+		day := txDayAdjusted.Format("2006-01-02")
+		priceData, hasPrice := datedPrices[utils.TickerDayKey{Ticker: formattedTicker, Day: day}]
+		currentPriceData, hasCurrentPrice := currentPrices[formattedTicker]
+		exchangeRate, hasUSDRate := exchangeRates[utils.TradeExchangeRateKey{From: txn.Currency, To: "USD", Day: day}]
+		accCashRate, hasCashRate := exchangeRates[utils.TradeExchangeRateKey{From: txn.Currency, To: toAccount.Currency, Day: day}]
+		if !hasPrice || !hasCurrentPrice || !hasUSDRate || !hasCashRate {
+			err := apperr.New(apperr.Conflict, fmt.Sprintf("Account %d changed during the import, try again", cAccID))
+			s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("account_id", cAccID))
+			_ = tx.Rollback()
+			return err
 		}
 
 		// Check if asset exists by ticker and account
@@ -2844,13 +2906,6 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 		var valueAtBuy decimal.Decimal
 		var pricePerUnit decimal.Decimal
 
-		priceData, err := client.GetAssetPriceOnDate(ctx, asset.Ticker, asset.InvestmentType, txDayAdjusted)
-		if err != nil {
-			s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("asset_id", asset.ID), zap.String("ticker", asset.Ticker))
-			_ = tx.Rollback()
-			return fmt.Errorf("failed to fetch price for %s on %s: %w", asset.Ticker, txDayAdjusted.Format("2006-01-02"), err)
-		}
-
 		if txn.TradePrice != nil {
 			p, err := decimal.NewFromString(*txn.TradePrice)
 			if err != nil {
@@ -2870,21 +2925,7 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 			valueAtBuy = amt.Mul(pricePerUnit)
 		}
 
-		// Fetch current price for the asset
-		currentPriceData, err := client.GetAssetPrice(ctx, asset.Ticker, asset.InvestmentType)
-		if err != nil {
-			s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("asset_id", asset.ID), zap.String("ticker", asset.Ticker))
-			_ = tx.Rollback()
-			return fmt.Errorf("failed to fetch current price for %s: %w", asset.Ticker, err)
-		}
-
 		currentPrice := decimal.NewFromFloat(currentPriceData.Price)
-
-		exchangeRate := decimal.NewFromFloat(1.0)
-		rate, err := client.GetExchangeRateOnDate(ctx, txn.Currency, "USD", txDayAdjusted)
-		if err == nil {
-			exchangeRate = decimal.NewFromFloat(rate)
-		}
 
 		var txnRealizedValue decimal.Decimal
 		if models.TradeType(txn.TransactionType) == models.InvestmentSell {
@@ -2947,14 +2988,6 @@ func (s *ImportService) RunTransferTrades(ctx context.Context, userID, importID 
 			s.markImportFailed(ctx, userID, importID, err, zap.Int("row", i), zap.Int64("asset_id", asset.ID), zap.String("ticker", asset.Ticker))
 			_ = tx.Rollback()
 			return fmt.Errorf("failed to upsert asset price history for %s: %w", asset.Ticker, err)
-		}
-
-		accCashRate := decimal.NewFromFloat(1.0)
-		if txn.Currency != toAccount.Currency {
-			r, rErr := client.GetExchangeRateOnDate(ctx, txn.Currency, toAccount.Currency, txDayAdjusted)
-			if rErr == nil {
-				accCashRate = decimal.NewFromFloat(r)
-			}
 		}
 
 		tradeType := models.TradeType(txn.TransactionType)

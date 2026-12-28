@@ -5,7 +5,9 @@ package services_test
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -16,10 +18,14 @@ import (
 	"time"
 	"wealth-warden/internal/apperr"
 	"wealth-warden/internal/models"
+	"wealth-warden/internal/repositories"
+	"wealth-warden/internal/services"
 	"wealth-warden/internal/tests"
+	"wealth-warden/pkg/finance"
 
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/suite"
+	"go.uber.org/zap"
 )
 
 type ImportServiceSuite struct {
@@ -748,6 +754,93 @@ func (s *ImportServiceSuite) TestImportRulesSkipsDuplicateConditionsAndActions()
 
 // An imported rule with a malformed condition must fail the same validation the API
 // enforces on InsertRule, not silently persist a rule that can never match.
+// tradePriceFetcher counts the lookups and can fail the rate into one currency
+type tradePriceFetcher struct {
+	tests.MockPriceFetcher
+	calls      int
+	failRateTo string
+}
+
+func (f *tradePriceFetcher) GetAssetPrice(ctx context.Context, ticker string, investmentType models.InvestmentType) (*finance.PriceData, error) {
+	f.calls++
+	return f.MockPriceFetcher.GetAssetPrice(ctx, ticker, investmentType)
+}
+
+func (f *tradePriceFetcher) GetAssetPriceOnDate(ctx context.Context, ticker string, investmentType models.InvestmentType, date time.Time) (*finance.PriceData, error) {
+	f.calls++
+	return f.MockPriceFetcher.GetAssetPriceOnDate(ctx, ticker, investmentType, date)
+}
+
+func (f *tradePriceFetcher) GetExchangeRateOnDate(ctx context.Context, from, to string, date time.Time) (float64, error) {
+	f.calls++
+	if to == f.failRateTo {
+		return 0, errors.New("rate unavailable")
+	}
+	return f.MockPriceFetcher.GetExchangeRateOnDate(ctx, from, to, date)
+}
+
+func (s *ImportServiceSuite) runTradeImport(fetcher *tradePriceFetcher) (int64, int64, error) {
+	s.T().Cleanup(func() { _ = os.RemoveAll("storage") })
+	db := s.TC.DB
+	svc := services.NewImportService(zap.NewNop(), repositories.NewImportRepository(db), repositories.NewTransactionRepository(db),
+		repositories.NewAccountRepository(db), repositories.NewBalanceRepository(db), repositories.NewInvestmentRepository(db),
+		repositories.NewSettingsRepository(db), repositories.NewRulesRepository(db), s.TC.App.JobDispatcher, fetcher)
+
+	day := time.Date(time.Now().Year()-1, 3, 12, 0, 0, 0, 0, time.UTC)
+	balance := decimal.NewFromInt(1000)
+	accID, err := s.TC.App.AccountService.InsertAccount(s.Ctx, seedUserID, &models.AccountReq{
+		Name: "Broker", AccountTypeID: 5, Balance: &balance, OpenedAt: day.AddDate(0, 0, -5),
+	})
+	s.Require().NoError(err)
+
+	fee, price := "0", "110"
+	buy := models.JSONTxn{TransactionType: "buy", Category: "IWDA", Amount: "1", Currency: "USD", TxnDate: day, Fee: &fee, TradePrice: &price}
+	mappings := []models.TransferMapping{{Name: "IWDA", AccountID: accID}}
+	payload, err := json.Marshal(models.TxnImportPayload{
+		Identifier: "trades", GeneratedAt: time.Now().UTC(), TradeTransfers: []models.JSONTxn{buy, buy, buy},
+	})
+	s.Require().NoError(err)
+	s.Require().NoError(svc.TransferInvestmentsTrades(s.Ctx, seedUserID, payload, models.InvestmentTradesPayload{TradeMappings: mappings}))
+
+	var imp models.Import
+	s.Require().NoError(db.Where("user_id = ? AND sub_type = 'trades'", seedUserID).Last(&imp).Error)
+	return accID, imp.ID, svc.RunTransferTrades(s.Ctx, seedUserID, imp.ID, mappings)
+}
+
+func (s *ImportServiceSuite) TestTradeImportFetchesEachPriceOnce() {
+	fetcher := &tradePriceFetcher{}
+	accID, impID, err := s.runTradeImport(fetcher)
+	s.Require().NoError(err)
+
+	s.Equal(3, fetcher.calls, "one dated price, one current price and one USD to EUR rate for three equal rows")
+
+	var trades []models.InvestmentTrade
+	s.Require().NoError(s.TC.DB.Where("import_id = ?", impID).Find(&trades).Error)
+	s.Len(trades, 3)
+
+	var bal models.Balance
+	s.Require().NoError(s.TC.DB.Where("account_id = ?", accID).First(&bal).Error)
+	s.True(decimal.NewFromInt(700).Equal(bal.Balance.Round(2)), "three buys of 110 USD cost 300 EUR, got balance %s", bal.Balance)
+}
+
+func (s *ImportServiceSuite) TestTradeImportFailsWithoutExchangeRate() {
+	accID, impID, err := s.runTradeImport(&tradePriceFetcher{failRateTo: "EUR"})
+	s.Require().Error(err, "a missing rate must not book the trade at 1.0")
+	s.Contains(err.Error(), "USD to EUR")
+
+	var trades int64
+	s.Require().NoError(s.TC.DB.Model(&models.InvestmentTrade{}).Where("import_id = ?", impID).Count(&trades).Error)
+	s.Zero(trades)
+
+	var bal models.Balance
+	s.Require().NoError(s.TC.DB.Where("account_id = ?", accID).First(&bal).Error)
+	s.True(decimal.NewFromInt(1000).Equal(bal.Balance), "got balance %s", bal.Balance)
+
+	var imp models.Import
+	s.Require().NoError(s.TC.DB.First(&imp, impID).Error)
+	s.Equal(models.ImportStatusFailed, imp.Status)
+}
+
 func (s *ImportServiceSuite) TestImportRulesRejectsInvalidCondition() {
 	s.T().Cleanup(func() { _ = os.RemoveAll("storage") })
 
