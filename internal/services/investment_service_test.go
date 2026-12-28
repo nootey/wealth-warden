@@ -2208,6 +2208,13 @@ func (s *InvestmentServiceTestSuite) TestFetchInvestmentTradesPaginated_BuyTrack
 	s.True(decimal.NewFromInt(1500).Equal(buy.CurrentValue), "buy value tracks price, got %s", buy.CurrentValue.String())
 	// sell: realized 480 - basis 400 = 80, independent of the 150 price
 	s.True(decimal.NewFromInt(80).Equal(sell.ProfitLoss), "sell PnL is the realized figure, got %s", sell.ProfitLoss.String())
+
+	page.Filters = []utils.Filter{{Source: "investment_trades", Field: "profit_loss", Operator: ">", Value: "100"}}
+	rows, paginator, err := s.TC.App.InvestmentService.FetchInvestmentTradesPaginated(s.Ctx, userID, page, &assetID)
+	s.Require().NoError(err)
+	s.Require().Len(rows, 1)
+	s.Equal(buy.ID, rows[0].ID)
+	s.Equal(1, paginator.TotalRecords)
 }
 
 // Creates a priced asset with no opening trade, so the caller can date its own

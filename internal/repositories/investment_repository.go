@@ -135,6 +135,7 @@ func (r *InvestmentRepository) CountInvestmentTrades(ctx context.Context, tx *go
 
 	var totalRecords int64
 	q := db.WithContext(ctx).Model(&models.InvestmentTrade{}).
+		Table("investment_trades_valued AS investment_trades").
 		Where("investment_trades.user_id = ?", userID)
 
 	if assetID != nil {

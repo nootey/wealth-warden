@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"wealth-warden/internal/apperr"
 
 	"gorm.io/gorm"
 )
+
+var ErrUnknownFilterField = apperr.New(apperr.Invalid, "unknown filter field")
 
 type FieldMetadata struct {
 	Column       string
@@ -15,6 +18,8 @@ type FieldMetadata struct {
 	OrEquals     bool
 }
 
+// FieldMap lists every field a client may filter on. Field names come from the URL, so
+// ApplyFilters rejects any that is missing here.
 var FieldMap = map[string]map[string]FieldMetadata{
 	"transactions": {
 		"category": {
@@ -33,6 +38,9 @@ var FieldMap = map[string]map[string]FieldMetadata{
 			Column:   "direction",
 			OrEquals: true,
 		},
+		"amount":      {Column: "transactions.amount"},
+		"txn_date":    {Column: "transactions.txn_date"},
+		"description": {Column: "transactions.description"},
 	},
 	"transfers": {
 		"from": {
@@ -61,6 +69,10 @@ var FieldMap = map[string]map[string]FieldMetadata{
 			Join:         "", // empty, so we don't add a 2nd join
 			OrEquals:     true,
 		},
+		"id":              {Column: "users.id"},
+		"email":           {Column: "users.email"},
+		"display_name":    {Column: "users.display_name"},
+		"email_confirmed": {Column: "users.email_confirmed"},
 	},
 	"investment_assets": {
 		"account": {
@@ -107,15 +119,24 @@ var FieldMap = map[string]map[string]FieldMetadata{
 			Join:         "LEFT JOIN investment_assets ON investment_assets.id = investment_trades.asset_id",
 			OrEquals:     false,
 		},
+		"trade_type":     {Column: "investment_trades.trade_type"},
+		"quantity":       {Column: "investment_trades.quantity"},
+		"price_per_unit": {Column: "investment_trades.price_per_unit"},
+		"txn_date":       {Column: "investment_trades.txn_date"},
+		"value_at_buy":   {Column: "investment_trades.value_at_buy"},
+		"current_value":  {Column: "investment_trades.current_value"},
+		"profit_loss":    {Column: "investment_trades.profit_loss"},
 	},
 	"logs": {
-		"causer_id": {Column: "causer_id", OrEquals: true},
-		"event":     {Column: "event", OrEquals: true},
-		"category":  {Column: "category", OrEquals: true},
+		"causer_id":  {Column: "causer_id", OrEquals: true},
+		"event":      {Column: "event", OrEquals: true},
+		"category":   {Column: "category", OrEquals: true},
+		"created_at": {Column: "created_at"},
 	},
 	"jobs": {
 		"queue": {Column: "queue", OrEquals: true},
 		"kind":  {Column: "kind", OrEquals: true},
+		"id":    {Column: "id"},
 	},
 }
 
@@ -170,10 +191,11 @@ func ApplyFilters(query *gorm.DB, filters []Filter) *gorm.DB {
 	// apply everything else
 	for _, f := range filters {
 		meta, ok := resolveMeta(f.Source, f.Field)
-		column := f.Field
-		if ok {
-			column = meta.Column
+		if !ok {
+			_ = query.AddError(ErrUnknownFilterField)
+			return query
 		}
+		column := meta.Column
 
 		// Special case 1: amount filters on transactions.
 		// amount is stored as a positive magnitude; direction holds the sign.
@@ -219,12 +241,12 @@ func ApplyFilters(query *gorm.DB, filters []Filter) *gorm.DB {
 
 		switch f.Operator {
 		case "equals", "=":
-			if ok && meta.OrEquals {
+			if meta.OrEquals {
 				continue
 			}
 
 			col := column
-			if ok && meta.FilterColumn != "" {
+			if meta.FilterColumn != "" {
 				col = meta.FilterColumn
 			}
 
@@ -290,12 +312,10 @@ func ApplyFilters(query *gorm.DB, filters []Filter) *gorm.DB {
 
 	// apply grouped "=" as one IN per field
 	for k, vals := range eq {
-		meta, ok := resolveMeta(k.source, k.field)
-		col := k.field
-		if ok && meta.FilterColumn != "" {
+		meta, _ := resolveMeta(k.source, k.field)
+		col := meta.Column
+		if meta.FilterColumn != "" {
 			col = meta.FilterColumn
-		} else if ok {
-			col = meta.Column
 		}
 		query = query.Where(col+" IN ?", vals)
 	}
