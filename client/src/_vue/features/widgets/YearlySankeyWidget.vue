@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { nextTick, onMounted, ref, watch } from "vue";
 import { useToastStore } from "../../../services/stores/toast_store.ts";
 import ShowLoading from "../../components/base/ShowLoading.vue";
 import EmptyState from "../../components/base/EmptyState.vue";
@@ -32,6 +32,7 @@ const accounts = ref<Account[]>([]);
 const selectedAccountID = ref<number | null>(null);
 const hasDefaultChecking = ref(false);
 const checkingOnly = ref(true);
+const ready = ref(false);
 
 async function fetchSankeyData(
   year: number,
@@ -77,8 +78,7 @@ async function loadYears() {
 }
 
 onMounted(async () => {
-  await loadAccounts();
-  await loadYears();
+  await Promise.all([loadAccounts(), loadYears()]);
   const defaultChecking = accounts.value.find(
     (acc) => acc.is_default && acc.account_type?.sub_type === "checking",
   );
@@ -86,6 +86,9 @@ onMounted(async () => {
     selectedAccountID.value = defaultChecking.id;
     hasDefaultChecking.value = true;
   }
+  // Let the watch see the defaults first, so they do not load the data a second time
+  await nextTick();
+  ready.value = true;
   if (!accounts.value.length || !years.value.length) {
     isLoadingStats.value = false;
     return;
@@ -101,6 +104,7 @@ watch(
   () =>
     [selectedYear.value, selectedAccountID.value, checkingOnly.value] as const,
   async ([year, account, onlyChecking]) => {
+    if (!ready.value) return;
     await fetchSankeyData(year, account, onlyChecking);
   },
   { flush: "post" },
