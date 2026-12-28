@@ -21,6 +21,7 @@ packages:
       ImportServiceInterface:
       SavingsServiceInterface:
       InvestmentServiceInterface:
+      SettingsServiceInterface:
   wealth-warden/pkg/validators:
     interfaces:
       Validator:

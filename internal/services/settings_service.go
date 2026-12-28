@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 	_ "time/tzdata"
 	"wealth-warden/internal/apperr"
@@ -14,6 +15,7 @@ import (
 	"wealth-warden/internal/models"
 	"wealth-warden/internal/repositories"
 	"wealth-warden/internal/sessions"
+	"wealth-warden/pkg/invoicr"
 	"wealth-warden/pkg/utils"
 
 	"go.uber.org/zap"
@@ -28,6 +30,7 @@ type SettingsServiceInterface interface {
 	FetchAvailableCurrencies(ctx context.Context) ([]models.CurrencyInfo, error)
 	UpdatePreferenceSettings(ctx context.Context, userID int64, req models.PreferenceSettingsReq) error
 	UpdateProfileSettings(ctx context.Context, userID int64, req models.ProfileSettingsReq) error
+	UpdateReceiptScanProvider(ctx context.Context, userID int64, req models.ReceiptScanProviderReq) error
 }
 
 type SettingsService struct {
@@ -365,4 +368,35 @@ func (s *SettingsService) UpdateProfileSettings(ctx context.Context, userID int6
 	}
 
 	return nil
+}
+
+func (s *SettingsService) UpdateReceiptScanProvider(ctx context.Context, userID int64, req models.ReceiptScanProviderReq) error {
+	existing, err := s.repo.FetchGeneralSettings(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	var url *string
+	if trimmed := strings.TrimRight(strings.TrimSpace(req.URL), "/"); trimmed != "" {
+		if err := invoicr.ValidateURL(trimmed); err != nil {
+			return apperr.Wrap(apperr.Validation, "The URL is not valid: "+err.Error(), err)
+		}
+		url = &trimmed
+	}
+	if err := s.repo.UpdateReceiptScanningProvider(ctx, nil, req.Provider, url); err != nil {
+		return err
+	}
+
+	changes := utils.InitChanges()
+	utils.CompareChanges(string(existing.ReceiptScanningProvider), string(req.Provider), changes, "receipt_scanning_provider")
+	utils.CompareChanges(utils.SafeString(existing.ReceiptScanningProviderURL), utils.SafeString(url), changes, "receipt_scanning_provider_url")
+	if changes.IsEmpty() {
+		return nil
+	}
+	return s.jobDispatcher.Dispatch(ctx, jobqueue.ActivityLogArgs{
+		Event:    "update",
+		Category: "general_settings",
+		Payload:  changes,
+		Causer:   &userID,
+	})
 }

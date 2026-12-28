@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import type { ReceiptScanningProvider } from "../../models/settings_models.ts";
 import apiClient from "../api/api_client.ts";
 
 export const useSettingsStore = defineStore("settings", {
@@ -30,6 +31,16 @@ export const useSettingsStore = defineStore("settings", {
     },
     async updateProfileSettings(settings: object) {
       return await apiClient.put(`${this.apiPrefix}/users/profile`, settings);
+    },
+    async updateReceiptScanProvider(
+      provider: ReceiptScanningProvider,
+      url: string,
+    ) {
+      const res = await apiClient.put(
+        `${this.apiPrefix}/receipt-scanning/provider`,
+        { provider, url },
+      );
+      return res.data;
     },
   },
 });

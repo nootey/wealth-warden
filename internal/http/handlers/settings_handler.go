@@ -13,12 +13,12 @@ import (
 )
 
 type SettingsHandler struct {
-	Service *services.SettingsService
+	Service services.SettingsServiceInterface
 	v       *validators.GoValidator
 }
 
 func NewSettingsHandler(
-	service *services.SettingsService,
+	service services.SettingsServiceInterface,
 	v *validators.GoValidator,
 ) *SettingsHandler {
 	return &SettingsHandler{
@@ -28,13 +28,15 @@ func NewSettingsHandler(
 }
 
 func (h *SettingsHandler) Routes(apiGroup *gin.RouterGroup) {
-	apiGroup.GET("", authz.RequireAllMW("root_access"), h.GetGeneralSettings)
+	apiGroup.GET("", authz.RequireAllMW("access_backoffice"), h.GetGeneralSettings)
 	apiGroup.PUT("", authz.RequireAllMW("root_access"), h.UpdateGeneralSettings)
 	apiGroup.GET("/users", authz.RequireAllMW("view_data"), h.GetUserSettings)
 	apiGroup.GET("/timezones", authz.RequireAllMW("view_data"), h.GetAvailableTimezones)
 	apiGroup.GET("/currencies", authz.RequireAllMW("view_data"), h.GetAvailableCurrencies)
 	apiGroup.PUT("/users/preferences", authz.RequireAllMW("manage_data"), h.UpdatePreferenceSettings)
 	apiGroup.PUT("/users/profile", authz.RequireAllMW(), h.UpdateProfileSettings)
+	// The server calls the URL of the provider, so only admins may point it somewhere.
+	apiGroup.PUT("/receipt-scanning/provider", authz.RequireAllMW("access_backoffice"), h.UpdateReceiptScanProvider)
 }
 
 func (h *SettingsHandler) GetGeneralSettings(c *gin.Context) {
@@ -145,6 +147,29 @@ func (h *SettingsHandler) UpdateProfileSettings(c *gin.Context) {
 	}
 
 	if err := h.Service.UpdateProfileSettings(ctx, userID, record); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	utils.SuccessMessage(c, "Record updated", "Success", http.StatusOK)
+}
+
+func (h *SettingsHandler) UpdateReceiptScanProvider(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	var record models.ReceiptScanProviderReq
+	if err := c.ShouldBindJSON(&record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Invalid, "Invalid JSON", err))
+		return
+	}
+
+	if err := h.v.ValidateStruct(record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Validation, err.Error(), err))
+		return
+	}
+
+	if err := h.Service.UpdateReceiptScanProvider(ctx, userID, record); err != nil {
 		_ = c.Error(err)
 		return
 	}

@@ -1,25 +1,32 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { maxLength, required } from "@regle/rules";
+import { useRegle } from "@regle/core";
 import ShowLoading from "../../components/base/ShowLoading.vue";
 import ValidationError from "../../components/validation/ValidationError.vue";
 import { useAuthStore } from "../../../services/stores/auth_store.ts";
 import { useBackofficeStore } from "../../../services/stores/backoffice_store.ts";
+import { useSettingsStore } from "../../../services/stores/settings_store.ts";
 import { useToastStore } from "../../../services/stores/toast_store.ts";
 import { useUserStore } from "../../../services/stores/user_store.ts";
+import { serviceUrl } from "../../../validators/url.ts";
 import type {
   FeatureFlag,
   FeatureFlagMode,
   FeatureKey,
 } from "../../../models/feature_flag_models.ts";
+import type { ReceiptScanningProvider } from "../../../models/settings_models.ts";
 import type { UserLookup } from "../../../models/user_models.ts";
 
 const authStore = useAuthStore();
 const backofficeStore = useBackofficeStore();
+const settingsStore = useSettingsStore();
 const toastStore = useToastStore();
 const userStore = useUserStore();
 
 const FLAG_LABELS: Record<FeatureKey, string> = {
   allow_signups: "Open sign ups",
+  receipt_scanning: "Receipt scanning",
 };
 
 const modeOptions: { label: string; value: FeatureFlagMode }[] = [
@@ -33,14 +40,49 @@ const saving = ref(false);
 const flags = ref<FeatureFlag[]>([]);
 const userSuggestions = ref<UserLookup[]>([]);
 
+const providerOptions: { label: string; value: ReceiptScanningProvider }[] = [
+  { label: "invoicr", value: "invoicr" },
+];
+
+const savedProviderUrl = ref("");
+const services = ref<{
+  receipt_scanning_provider: ReceiptScanningProvider;
+  receipt_scanning_provider_url: string;
+}>({
+  receipt_scanning_provider: "invoicr",
+  receipt_scanning_provider_url: "",
+});
+const { r$ } = useRegle(services, {
+  receipt_scanning_provider: { required },
+  receipt_scanning_provider_url: { serviceUrl, maxLength: maxLength(500) },
+});
+
+const providerUrlMissing = computed(
+  () =>
+    !savedProviderUrl.value &&
+    flags.value.some((f) => f.key === "receipt_scanning" && f.mode !== "off"),
+);
+
 onMounted(async () => {
-  await loadFlags();
+  await Promise.all([loadFlags(), loadServices()]);
   loading.value = false;
 });
 
 async function loadFlags(): Promise<void> {
   try {
     flags.value = await backofficeStore.getFeatureFlags();
+  } catch (error) {
+    toastStore.errorResponseToast(error);
+  }
+}
+
+async function loadServices(): Promise<void> {
+  try {
+    const response = await settingsStore.getGeneralSettings();
+    savedProviderUrl.value = response.data.receipt_scanning_provider_url ?? "";
+    services.value.receipt_scanning_provider =
+      response.data.receipt_scanning_provider;
+    services.value.receipt_scanning_provider_url = savedProviderUrl.value;
   } catch (error) {
     toastStore.errorResponseToast(error);
   }
@@ -78,6 +120,26 @@ async function saveFlag(
     toastStore.errorResponseToast(error);
   } finally {
     await loadFlags();
+    saving.value = false;
+  }
+}
+
+async function saveProvider(): Promise<void> {
+  const { valid } = await r$.$validate();
+  if (!valid) return;
+
+  saving.value = true;
+  try {
+    toastStore.successResponseToast(
+      await settingsStore.updateReceiptScanProvider(
+        services.value.receipt_scanning_provider,
+        services.value.receipt_scanning_provider_url,
+      ),
+    );
+    await loadServices();
+  } catch (error) {
+    toastStore.errorResponseToast(error);
+  } finally {
     saving.value = false;
   }
 }
@@ -129,6 +191,56 @@ async function saveFlag(
           @complete="searchUsers"
           @update:model-value="(users) => saveFlag(flag, { users })"
         />
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-3 p-4 border rounded-md border-surface">
+      <div class="flex flex-col gap-1">
+        <span class="font-bold">Service settings</span>
+        <span class="text-sm text-muted-color">
+          The server sends receipt photos to the provider at this address, for
+          all users.
+        </span>
+      </div>
+
+      <Message v-if="providerUrlMissing" severity="warn" size="small">
+        Receipt scanning is enabled, but it has no provider URL.
+      </Message>
+
+      <div class="flex flex-col gap-1">
+        <ValidationError :message="r$.receipt_scanning_provider.$errors[0]">
+          <label id="provider">Receipt scanning provider</label>
+        </ValidationError>
+        <Select
+          v-model="services.receipt_scanning_provider"
+          aria-labelledby="provider"
+          :options="providerOptions"
+          option-label="label"
+          option-value="value"
+          size="small"
+          :disabled="saving"
+        />
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <ValidationError :message="r$.receipt_scanning_provider_url.$errors[0]">
+          <label for="provider-url">Receipt scanning provider URL</label>
+        </ValidationError>
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <InputText
+            id="provider-url"
+            v-model="services.receipt_scanning_provider_url"
+            class="w-full"
+            size="small"
+            placeholder="http://localhost:8080"
+          />
+          <Button
+            label="Save"
+            class="main-button"
+            :disabled="saving"
+            @click="saveProvider"
+          />
+        </div>
       </div>
     </div>
   </div>

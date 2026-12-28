@@ -2,7 +2,10 @@ package models
 
 import "time"
 
-const FeatureAllowSignups = "allow_signups"
+const (
+	FeatureAllowSignups    = "allow_signups"
+	FeatureReceiptScanning = "receipt_scanning"
+)
 
 type FeatureFlagMode string
 

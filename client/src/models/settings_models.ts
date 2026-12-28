@@ -16,7 +16,11 @@ export type UserSettings = {
   default_sheet_separator: string;
 };
 
+export type ReceiptScanningProvider = "invoicr";
+
 export type GeneralSettings = {
+  receipt_scanning_provider: ReceiptScanningProvider;
+  receipt_scanning_provider_url: string | null;
   default_locale: string;
   default_timezone: string;
   support_email: string | null;
