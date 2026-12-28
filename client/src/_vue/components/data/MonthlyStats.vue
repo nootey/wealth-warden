@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import type {
   AvailableStatsYear,
   MonthlyStats,
@@ -9,11 +9,15 @@ import { useAnalyticsStore } from "../../../services/stores/analytics_store.ts";
 import vueHelper from "../../../utils/vue_helper.ts";
 import ShowLoading from "../base/ShowLoading.vue";
 import EmptyState from "../base/EmptyState.vue";
-import ComparativePieChart from "../charts/ComparativePieChart.vue";
 import {
   categoryPalette,
   useChartColors,
 } from "../../../style/theme/chartColors.ts";
+
+// Part of the app shell, so a direct import would load the chart code on every page
+const ComparativePieChart = defineAsyncComponent(
+  () => import("../charts/ComparativePieChart.vue"),
+);
 
 const emit = defineEmits<{
   (e: "periodChange", period: { year: number; month: number }): void;

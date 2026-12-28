@@ -1,26 +1,5 @@
 import type { RouteRecordRaw } from "vue-router";
-import SetupPage from "../../_vue/features/auth/SetupPage.vue";
-import DashboardPage from "../../_vue/pages/DashboardPage.vue";
 import Login from "../../_vue/features/auth/Login.vue";
-import SignUp from "../../_vue/features/auth/SignUp.vue";
-import ConfirmEmail from "../../_vue/features/auth/ConfirmEmail.vue";
-import ForgotPassword from "../../_vue/features/auth/ForgotPassword.vue";
-import TransactionsPage from "../../_vue/pages/TransactionsPage.vue";
-import GoalsPage from "../../_vue/pages/GoalsPage.vue";
-import SettingsPage from "../../_vue/pages/SettingsPage.vue";
-import ResetPassword from "../../_vue/features/auth/ResetPassword.vue";
-import NotFound from "../../_vue/components/base/NotFound.vue";
-import GeneralSettings from "../../_vue/pages/Settings/GeneralSettings.vue";
-import ProfileSettings from "../../_vue/pages/Settings/ProfileSettings.vue";
-import AccountsSettings from "../../_vue/pages/Settings/AccountsSettings.vue";
-import CategoriesSettings from "../../_vue/pages/Settings/CategoriesSettings.vue";
-import RulesSettings from "../../_vue/pages/Settings/RulesSettings.vue";
-import RolesSettings from "../../_vue/pages/Settings/RolesSettings.vue";
-import DataSettings from "../../_vue/pages/Settings/DataSettings.vue";
-import SecuritySettings from "../../_vue/pages/Settings/SecuritySettings.vue";
-import InvestmentsPage from "../../_vue/pages/InvestmentsPage.vue";
-import AnalyticsPage from "../../_vue/pages/AnalyticsPage.vue";
-import BackofficePage from "../../_vue/pages/BackofficePage.vue";
 
 declare module "vue-router" {
   interface RouteMeta {
@@ -37,7 +16,7 @@ const routes: RouteRecordRaw[] = [
     path: "/",
     name: "dashboard",
     meta: { title: "Dash", requiresAuth: true },
-    component: DashboardPage,
+    component: () => import("../../_vue/pages/DashboardPage.vue"),
   },
   {
     path: "/backoffice",
@@ -47,7 +26,7 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: true,
       permsAll: ["access_backoffice"],
     },
-    component: BackofficePage,
+    component: () => import("../../_vue/pages/BackofficePage.vue"),
   },
   {
     path: "/confirm-email",
@@ -58,7 +37,7 @@ const routes: RouteRecordRaw[] = [
       emailConfirmed: false,
       hideNavigation: true,
     },
-    component: ConfirmEmail,
+    component: () => import("../../_vue/features/auth/ConfirmEmail.vue"),
   },
   {
     path: "/setup",
@@ -68,7 +47,7 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: true,
       hideNavigation: true,
     },
-    component: SetupPage,
+    component: () => import("../../_vue/features/auth/SetupPage.vue"),
   },
   {
     path: "/login",
@@ -80,96 +59,101 @@ const routes: RouteRecordRaw[] = [
     path: "/signup",
     name: "sign.up",
     meta: { title: "Sign up", guestOnly: true, hideNavigation: true },
-    component: SignUp,
+    component: () => import("../../_vue/features/auth/SignUp.vue"),
   },
   {
     path: "/forgot-password",
     name: "forgot.password",
     meta: { title: "Forgot password", guestOnly: true, hideNavigation: true },
-    component: ForgotPassword,
+    component: () => import("../../_vue/features/auth/ForgotPassword.vue"),
   },
   {
     path: "/reset-password/:token",
     name: "reset.password",
     meta: { title: "Reset password", guestOnly: true, hideNavigation: true },
-    component: ResetPassword,
+    component: () => import("../../_vue/features/auth/ResetPassword.vue"),
   },
   {
     path: "/goals",
     name: "goals",
     meta: { title: "Goals", requiresAuth: true },
-    component: GoalsPage,
+    component: () => import("../../_vue/pages/GoalsPage.vue"),
   },
   {
     path: "/transactions",
     name: "transactions",
     meta: { title: "Transactions", requiresAuth: true },
-    component: TransactionsPage,
+    component: () => import("../../_vue/pages/TransactionsPage.vue"),
   },
   {
     path: "/analytics",
     name: "analytics",
     meta: { title: "Analytics", requiresAuth: true },
-    component: AnalyticsPage,
+    component: () => import("../../_vue/pages/AnalyticsPage.vue"),
   },
   {
     path: "/investments",
     name: "investments",
     meta: { title: "Investments", requiresAuth: true },
-    component: InvestmentsPage,
+    component: () => import("../../_vue/pages/InvestmentsPage.vue"),
   },
   {
     path: "/settings",
-    component: SettingsPage,
+    component: () => import("../../_vue/pages/SettingsPage.vue"),
     meta: { title: "Settings", requiresAuth: true },
     children: [
       { path: "", redirect: { name: "settings.profile" } },
       {
         path: "general",
         name: "settings.general",
-        component: GeneralSettings,
+        component: () =>
+          import("../../_vue/pages/Settings/GeneralSettings.vue"),
         meta: { title: "General", permsAny: ["root_access"] },
       },
       {
         path: "profile",
         name: "settings.profile",
-        component: ProfileSettings,
+        component: () =>
+          import("../../_vue/pages/Settings/ProfileSettings.vue"),
         meta: { title: "Profile" },
       },
       {
         path: "accounts",
         name: "settings.accounts",
-        component: AccountsSettings,
+        component: () =>
+          import("../../_vue/pages/Settings/AccountsSettings.vue"),
         meta: { title: "Accounts", permsAny: ["manage_data"] },
       },
       {
         path: "categories",
         name: "settings.categories",
-        component: CategoriesSettings,
+        component: () =>
+          import("../../_vue/pages/Settings/CategoriesSettings.vue"),
         meta: { title: "Categories", permsAny: ["manage_data"] },
       },
       {
         path: "rules",
         name: "settings.rules",
-        component: RulesSettings,
+        component: () => import("../../_vue/pages/Settings/RulesSettings.vue"),
         meta: { title: "Rules", permsAny: ["manage_data"] },
       },
       {
         path: "roles",
         name: "settings.roles",
-        component: RolesSettings,
+        component: () => import("../../_vue/pages/Settings/RolesSettings.vue"),
         meta: { title: "Roles", permsAny: ["manage_roles"] },
       },
       {
         path: "data",
         name: "settings.data",
-        component: DataSettings,
+        component: () => import("../../_vue/pages/Settings/DataSettings.vue"),
         meta: { title: "Data" },
       },
       {
         path: "security",
         name: "settings.security",
-        component: SecuritySettings,
+        component: () =>
+          import("../../_vue/pages/Settings/SecuritySettings.vue"),
         meta: { title: "Security" },
       },
     ],
@@ -177,7 +161,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: "/:pathMatch(.*)*",
     name: "NotFound",
-    component: NotFound,
+    component: () => import("../../_vue/components/base/NotFound.vue"),
     meta: { title: "404" },
   },
 ];

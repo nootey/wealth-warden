@@ -143,6 +143,18 @@ import Tooltip from "primevue/tooltip";
 import Ripple from "primevue/ripple";
 import ToastService from "primevue/toastservice";
 
+// After a deploy, an open tab asks for page files that no longer exist. The time check
+// stops a reload loop when the file is still missing after the reload.
+const CHUNK_RELOAD_KEY = "chunk-reload-at";
+window.addEventListener("vite:preloadError", (event) => {
+  const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? 0);
+  if (Date.now() - lastReload < 10_000) return;
+
+  event.preventDefault();
+  sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  window.location.reload();
+});
+
 // App
 const app = createApp(App);
 
