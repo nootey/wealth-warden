@@ -29,6 +29,7 @@ func NewSettingsHandler(
 
 func (h *SettingsHandler) Routes(apiGroup *gin.RouterGroup) {
 	apiGroup.GET("", authz.RequireAllMW("root_access"), h.GetGeneralSettings)
+	apiGroup.PUT("", authz.RequireAllMW("root_access"), h.UpdateGeneralSettings)
 	apiGroup.GET("/users", authz.RequireAllMW("view_data"), h.GetUserSettings)
 	apiGroup.GET("/timezones", authz.RequireAllMW("view_data"), h.GetAvailableTimezones)
 	apiGroup.GET("/currencies", authz.RequireAllMW("view_data"), h.GetAvailableCurrencies)
@@ -45,6 +46,29 @@ func (h *SettingsHandler) GetGeneralSettings(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, record)
+}
+
+func (h *SettingsHandler) UpdateGeneralSettings(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	var record models.GeneralSettingsReq
+	if err := c.ShouldBindJSON(&record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Invalid, "Invalid JSON", err))
+		return
+	}
+
+	if err := h.v.ValidateStruct(record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Validation, err.Error(), err))
+		return
+	}
+
+	if err := h.Service.UpdateGeneralSettings(ctx, userID, record); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	utils.SuccessMessage(c, "Record updated", "Success", http.StatusOK)
 }
 
 func (h *SettingsHandler) GetUserSettings(c *gin.Context) {

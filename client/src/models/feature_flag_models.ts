@@ -1,0 +1,12 @@
+import type { UserLookup } from "./user_models.ts";
+
+export type FeatureKey = "allow_signups";
+
+export type FeatureFlagMode = "off" | "on" | "users";
+
+export interface FeatureFlag {
+  key: FeatureKey;
+  description: string;
+  mode: FeatureFlagMode;
+  users: UserLookup[] | null;
+}

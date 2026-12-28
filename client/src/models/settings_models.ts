@@ -19,8 +19,7 @@ export type UserSettings = {
 export type GeneralSettings = {
   default_locale: string;
   default_timezone: string;
-  support_email: string;
-  allow_signups: boolean;
+  support_email: string | null;
   max_user_accounts: number;
 };
 

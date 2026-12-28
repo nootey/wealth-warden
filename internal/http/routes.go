@@ -37,6 +37,7 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 	// Register handlers
 	authHandler := httpHandlers.NewAuthHandler(r.Container.Config, wm, r.Container.AuthService, validator)
 	backOfficeHandler := httpHandlers.NewBackofficeHandler(r.Container.BackofficeService, validator)
+	featureFlagHandler := httpHandlers.NewFeatureFlagHandler(r.Container.FeatureFlagService, validator)
 	jobHandler := httpHandlers.NewJobHandler(r.Container.JobService)
 	userHandler := httpHandlers.NewUserHandler(r.Container.UserService, validator)
 	loggingHandler := httpHandlers.NewLoggingHandler(r.Container.LoggingService)
@@ -78,6 +79,7 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 	sessionsHandler.Routes(authenticated.Group("/auth/sessions"))
 	websocketHandler.Routes(authenticated.Group("/ws"))
 	backOfficeHandler.Routes(protected.Group("/backoffice"))
+	featureFlagHandler.Routes(protected.Group("/backoffice/features"))
 	jobHandler.Routes(protected.Group("/jobs"))
 	accountHandler.Routes(protected.Group("/accounts"))
 	analyticsHandler.Routes(protected.Group("/analytics"))

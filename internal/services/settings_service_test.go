@@ -101,3 +101,19 @@ func (s *SettingsServiceTestSuite) TestUpdateProfileSettings_EmailTakenInOtherCa
 
 	s.ErrorIs(err, services.ErrEmailTaken)
 }
+
+func (s *SettingsServiceTestSuite) TestUpdateGeneralSettings() {
+	svc := s.TC.App.SettingsService
+
+	s.Require().NoError(svc.UpdateGeneralSettings(s.Ctx, 1, models.GeneralSettingsReq{
+		DefaultLocale:   "en",
+		DefaultTZ:       "Europe/Ljubljana",
+		MaxUserAccounts: 30,
+	}))
+
+	settings, err := svc.FetchGeneralSettings(s.Ctx)
+	s.Require().NoError(err)
+	s.Nil(settings.SupportEmail)
+	s.Equal("Europe/Ljubljana", settings.DefaultTZ)
+	s.Equal(30, settings.MaxUserAccounts)
+}

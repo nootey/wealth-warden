@@ -7,6 +7,7 @@ import { useToastStore } from "../../services/stores/toast_store.ts";
 import { usePermissions } from "../../utils/use_permissions.ts";
 import ActivityLogsPage from "./ActivityLogsPage.vue";
 import JobMonitorPage from "./backoffice/JobMonitorPage.vue";
+import FeaturesPanel from "./backoffice/FeaturesPanel.vue";
 import PurgeAccount from "../features/PurgeAccount.vue";
 import UsersPage from "./UsersPage.vue";
 
@@ -17,6 +18,7 @@ const { hasPermission } = usePermissions();
 const tabs = [
   { key: "logs", label: "Audit", permission: "view_activity_logs" },
   { key: "jobs", label: "Jobs", permission: "access_backoffice" },
+  { key: "features", label: "Features", permission: "access_backoffice" },
   { key: "admin", label: "Admin", permission: "access_backoffice" },
   { key: "users", label: "Users", permission: "manage_users" },
 ];
@@ -87,6 +89,9 @@ async function runZeroCostMigration() {
         </div>
         <div v-else-if="activeTab === 'jobs'" key="jobs" class="w-full">
           <JobMonitorPage />
+        </div>
+        <div v-else-if="activeTab === 'features'" key="features" class="w-full">
+          <FeaturesPanel />
         </div>
         <div
           v-else-if="activeTab === null"

@@ -12,6 +12,7 @@ type SettingsRepositoryInterface interface {
 	BeginTx(ctx context.Context) (*gorm.DB, error)
 	FetchMaxAccountsForUser(ctx context.Context, tx *gorm.DB) (int64, error)
 	FetchGeneralSettings(ctx context.Context, tx *gorm.DB) (*models.SettingsGeneral, error)
+	UpdateGeneralSettings(ctx context.Context, tx *gorm.DB, record models.SettingsGeneral) error
 	FetchUserSettings(ctx context.Context, tx *gorm.DB, userID int64) (*models.SettingsUser, error)
 	UpdateUserSettings(ctx context.Context, tx *gorm.DB, userID int64, record models.SettingsUser) error
 }
@@ -61,6 +62,23 @@ func (r *SettingsRepository) FetchGeneralSettings(ctx context.Context, tx *gorm.
 	}
 
 	return &settings, err
+}
+
+func (r *SettingsRepository) UpdateGeneralSettings(ctx context.Context, tx *gorm.DB, record models.SettingsGeneral) error {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	return db.Model(&models.SettingsGeneral{}).
+		Where("id = ?", record.ID).
+		Updates(map[string]any{
+			"support_email":         record.SupportEmail,
+			"default_locale":        record.DefaultLocale,
+			"default_timezone":      record.DefaultTZ,
+			"max_accounts_per_user": record.MaxUserAccounts,
+		}).Error
 }
 
 func (r *SettingsRepository) FetchUserSettings(ctx context.Context, tx *gorm.DB, userID int64) (*models.SettingsUser, error) {

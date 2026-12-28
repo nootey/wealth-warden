@@ -17,6 +17,7 @@ packages:
       UserServiceInterface:
       BackofficeServiceInterface:
       ExportServiceInterface:
+      FeatureFlagServiceInterface:
       ImportServiceInterface:
       SavingsServiceInterface:
       InvestmentServiceInterface:
