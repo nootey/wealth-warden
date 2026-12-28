@@ -52,6 +52,7 @@ type TransactionRepositoryInterface interface {
 	UpdateTransaction(ctx context.Context, tx *gorm.DB, record models.Transaction) (int64, error)
 	UpdateCategory(ctx context.Context, tx *gorm.DB, record models.Category) (int64, error)
 	DeleteTransaction(ctx context.Context, tx *gorm.DB, id, userID int64) error
+	DeleteTransactions(ctx context.Context, tx *gorm.DB, ids []int64, userID int64) error
 	DeleteTransfer(ctx context.Context, tx *gorm.DB, id, userID int64) error
 	ArchiveCategory(ctx context.Context, tx *gorm.DB, id, userID int64) error
 	DeleteCategory(ctx context.Context, tx *gorm.DB, id, userID int64) error
@@ -823,6 +824,24 @@ func (r *TransactionRepository) DeleteTransaction(ctx context.Context, tx *gorm.
 		return res.Error
 	}
 	return nil
+}
+
+func (r *TransactionRepository) DeleteTransactions(ctx context.Context, tx *gorm.DB, ids []int64, userID int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+
+	now := time.Now().UTC()
+	return db.WithContext(ctx).Model(&models.Transaction{}).
+		Where("id IN ? AND user_id = ? AND deleted_at IS NULL", ids, userID).
+		Updates(map[string]any{
+			"deleted_at": now,
+			"updated_at": now,
+		}).Error
 }
 
 func (r *TransactionRepository) DeleteTransfer(ctx context.Context, tx *gorm.DB, id, userID int64) error {

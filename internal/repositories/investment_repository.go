@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+	"database/sql"
 	"time"
 	"wealth-warden/internal/models"
 	"wealth-warden/pkg/utils"
@@ -41,7 +42,8 @@ type InvestmentRepositoryInterface interface {
 	SetTradeTransaction(ctx context.Context, tx *gorm.DB, tradeID, transactionID int64) error
 	RecalculateAssetFromTrades(ctx context.Context, tx *gorm.DB, assetID, userID int64) error
 	DeleteInvestmentTrade(ctx context.Context, tx *gorm.DB, id int64) error
-	GetEarliestTradeDate(ctx context.Context, tx *gorm.DB, assetID, userID int64) (time.Time, error)
+	GetEarliestActivityDate(ctx context.Context, tx *gorm.DB, assetID, userID int64) (*time.Time, error)
+	FindCashTransactionIDsByAssets(ctx context.Context, tx *gorm.DB, userID int64, assetIDs ...int64) ([]int64, error)
 	FindAllTradesByAssetID(ctx context.Context, tx *gorm.DB, assetID, userID int64) ([]models.InvestmentTrade, error)
 	DeleteAllTradesForAsset(ctx context.Context, tx *gorm.DB, assetID, userID int64) error
 	DeleteInvestmentAsset(ctx context.Context, tx *gorm.DB, id int64) error
@@ -575,22 +577,44 @@ func (r *InvestmentRepository) DeleteInvestmentTrade(ctx context.Context, tx *go
 	return db.Delete(&models.InvestmentTrade{}, id).Error
 }
 
-func (r *InvestmentRepository) GetEarliestTradeDate(ctx context.Context, tx *gorm.DB, assetID, userID int64) (time.Time, error) {
+func (r *InvestmentRepository) GetEarliestActivityDate(ctx context.Context, tx *gorm.DB, assetID, userID int64) (*time.Time, error) {
 	db := tx
 	if db == nil {
 		db = r.db
 	}
-	db = db.WithContext(ctx)
 
-	var txn models.InvestmentTrade
-	err := db.Where("asset_id = ? AND user_id = ?", assetID, userID).
-		Order("txn_date ASC").
-		First(&txn).Error
-	if err != nil {
-		return time.Time{}, err
+	var earliest sql.NullTime
+	err := db.WithContext(ctx).Raw(`
+		SELECT MIN(txn_date) FROM (
+			SELECT txn_date FROM investment_trades WHERE asset_id = ? AND user_id = ?
+			UNION ALL
+			SELECT txn_date FROM investment_income WHERE asset_id = ? AND user_id = ?
+		) activity
+	`, assetID, userID, assetID, userID).Scan(&earliest).Error
+	if err != nil || !earliest.Valid {
+		return nil, err
+	}
+	return &earliest.Time, nil
+}
+
+func (r *InvestmentRepository) FindCashTransactionIDsByAssets(ctx context.Context, tx *gorm.DB, userID int64, assetIDs ...int64) ([]int64, error) {
+	if len(assetIDs) == 0 {
+		return nil, nil
+	}
+	db := tx
+	if db == nil {
+		db = r.db
 	}
 
-	return txn.TxnDate, nil
+	var transactionIDs []int64
+	err := db.WithContext(ctx).Raw(`
+		SELECT transaction_id FROM investment_trades
+		WHERE asset_id IN ? AND user_id = ? AND transaction_id IS NOT NULL
+		UNION
+		SELECT linked_transaction_id FROM investment_income
+		WHERE asset_id IN ? AND user_id = ? AND linked_transaction_id IS NOT NULL
+	`, assetIDs, userID, assetIDs, userID).Scan(&transactionIDs).Error
+	return transactionIDs, err
 }
 
 func (r *InvestmentRepository) FindAllTradesByAssetID(ctx context.Context, tx *gorm.DB, assetID, userID int64) ([]models.InvestmentTrade, error) {

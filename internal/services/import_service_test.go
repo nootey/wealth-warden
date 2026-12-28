@@ -778,3 +778,60 @@ func (s *ImportServiceSuite) TestImportRulesRejectsInvalidCondition() {
 		Count(&count).Error)
 	s.Zero(count, "an invalid rule must not be persisted")
 }
+
+// Deleting a trades import must take the cash of its trades and dividends with it, and nothing else.
+func (s *ImportServiceSuite) TestDeleteTradesImportRemovesCash() {
+	inv := s.TC.App.InvestmentService
+	day := time.Now().UTC().Truncate(24 * time.Hour)
+
+	balance := decimal.NewFromInt(1000)
+	accID, err := s.TC.App.AccountService.InsertAccount(s.Ctx, seedUserID, &models.AccountReq{
+		Name: "Brokerage", AccountTypeID: 5, Balance: &balance, OpenedAt: day,
+	})
+	s.Require().NoError(err)
+
+	imp := models.Import{Name: "trades_del", UserID: seedUserID, Type: "custom", SubType: "trades", Status: models.ImportStatusSuccess, Currency: "EUR"}
+	s.Require().NoError(s.TC.DB.Create(&imp).Error)
+
+	newAsset := func(ticker string, kind models.InvestmentType) int64 {
+		id, err := inv.InsertAsset(s.Ctx, seedUserID, &models.InvestmentAssetReq{
+			AccountID: accID, InvestmentType: kind, Name: ticker, Ticker: ticker, Currency: "EUR", Quantity: decimal.Zero,
+		})
+		s.Require().NoError(err)
+		return id
+	}
+	buy := func(assetID, price int64) int64 {
+		id, err := inv.InsertInvestmentTrade(s.Ctx, seedUserID, &models.InvestmentTradeReq{
+			AssetID: assetID, TxnDate: day, TradeType: models.InvestmentBuy,
+			Quantity: decimal.NewFromInt(1), PricePerUnit: decimal.NewFromInt(price), Currency: "EUR",
+		})
+		s.Require().NoError(err)
+		return id
+	}
+
+	imported, existing := newAsset("IWDA.AS", models.InvestmentStock), newAsset("BTC-EUR", models.InvestmentCrypto)
+	importedTrades := []int64{buy(imported, 100), buy(existing, 50)}
+	buy(imported, 30)
+	buy(existing, 20)
+	dividend := decimal.NewFromInt(5)
+	_, err = inv.CreateInvestmentIncome(s.Ctx, seedUserID, &models.InvestmentIncomeReq{
+		AssetID: imported, TxnDate: day, IncomeType: models.IncomeTypeDividend, Amount: &dividend, Currency: "EUR",
+	})
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.TC.DB.Model(&models.InvestmentAsset{}).Where("id = ?", imported).Update("import_id", imp.ID).Error)
+	s.Require().NoError(s.TC.DB.Model(&models.InvestmentTrade{}).Where("id IN ?", importedTrades).Update("import_id", imp.ID).Error)
+
+	s.Require().NoError(s.TC.App.ImportService.RunImportDelete(s.Ctx, seedUserID, imp.ID))
+
+	var cashRows int64
+	s.Require().NoError(s.TC.DB.Model(&models.Transaction{}).
+		Where("account_id = ? AND deleted_at IS NULL AND transaction_type IN ?", accID,
+			[]models.TransactionType{models.TxnTypeTrade, models.TxnTypeInvestmentIncome}).
+		Count(&cashRows).Error)
+	s.Equal(int64(1), cashRows, "only the trade added by hand to the existing asset stays")
+
+	var bal models.Balance
+	s.Require().NoError(s.TC.DB.Where("account_id = ?", accID).First(&bal).Error)
+	s.True(decimal.NewFromInt(980).Equal(bal.Balance), "want 980, got %s", bal.Balance)
+}
