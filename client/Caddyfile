@@ -1,0 +1,34 @@
+{
+	servers {
+		# Keep the client IP that a reverse proxy in front sends. The API limits logins by it.
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	root * /usr/share/caddy
+	encode gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+	}
+
+	handle /api/* {
+		reverse_proxy api:2000
+	}
+
+	# File names hold a content hash, so a file never changes. A missing file gets a 404 without the cache header.
+	handle /assets/* {
+		@found file
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		try_files {path} /index.html
+		header Cache-Control no-cache
+		file_server
+	}
+}
