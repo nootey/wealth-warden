@@ -35,6 +35,8 @@ It started as my personal Excel spreadsheet. After years of manual updates, the 
 - **Your currency.** Pick a default currency per user. Exchange rates are cached.
 - **Know what happened.** Get in-app alerts for automated jobs and price moves.
 
+See sample output, made with demo data: a [Year in Review](docs/examples/year-in-review.pdf) (PDF) and a [category report](docs/examples/category-report.xlsx) (Excel).
+
 ## Quick start
 
 You need Docker and make.
