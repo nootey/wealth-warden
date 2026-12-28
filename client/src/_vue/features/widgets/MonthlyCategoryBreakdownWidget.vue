@@ -31,6 +31,7 @@ const accStore = useAccountStore();
 const allYears = ref<number[]>([]);
 const selectedYears = ref<number[]>([]);
 const maxYears = 6;
+const ready = ref(false);
 
 const series = ref<{ name: string; data: number[] }[]>([]);
 const stats = ref<YearlyCategoryStats | null>(null);
@@ -162,15 +163,17 @@ async function loadAccounts() {
 }
 
 onMounted(async () => {
-  await loadYears();
-  await fetchData();
-  await loadAccounts();
+  await Promise.all([loadYears(), loadAccounts()]);
   const defaultChecking = accounts.value.find(
     (acc) => acc.is_default && acc.account_type?.sub_type === "checking",
   );
   if (defaultChecking) {
     selectedAccountID.value = defaultChecking.id;
   }
+  // Let the watch see the defaults first, so they do not load the data a second time
+  await nextTick();
+  ready.value = true;
+  await fetchData();
 });
 
 watch(
@@ -185,6 +188,7 @@ watch(
     [years, category, account, classification],
     [oldYears, oldCategory, oldAccount, oldClassification],
   ) => {
+    if (!ready.value) return;
     if (years.length > maxYears) {
       selectedYears.value = years.slice(0, maxYears);
       return;

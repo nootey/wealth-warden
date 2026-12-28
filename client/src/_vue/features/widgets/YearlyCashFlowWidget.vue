@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useToastStore } from "../../../services/stores/toast_store.ts";
 import vueHelper from "../../../utils/vue_helper.ts";
 import type { Account } from "../../../models/account_models.ts";
@@ -29,6 +29,7 @@ const cashFlow = ref<YearlyCashFlowResponse>({ year: 0, months: [] });
 const accounts = ref<Account[]>([]);
 const selectedAccountID = ref<number | null>(null);
 const checkingOnly = ref(true);
+const ready = ref(false);
 const selectedSeries = ref<string | null>(null);
 
 const seriesOptions = [
@@ -164,25 +165,32 @@ async function loadAccounts() {
 }
 
 onMounted(async () => {
-  await loadAccounts();
-  await loadYears();
+  await Promise.all([loadAccounts(), loadYears()]);
   const defaultChecking = accounts.value.find(
     (acc) => acc.is_default && acc.account_type?.sub_type === "checking",
   );
   if (defaultChecking) {
     selectedAccountID.value = defaultChecking.id;
   }
+  // Let the watch see the defaults first, so they do not load the data a second time
+  await nextTick();
+  ready.value = true;
   if (!accounts.value.length || !years.value.length) {
     isLoadingStats.value = false;
     return;
   }
-  await getData(null, selectedAccountID.value, checkingOnly.value);
+  await getData(
+    selectedYear.value,
+    selectedAccountID.value,
+    checkingOnly.value,
+  );
 });
 
 watch(
   () =>
     [selectedYear.value, selectedAccountID.value, checkingOnly.value] as const,
   async ([year, account, onlyChecking]) => {
+    if (!ready.value) return;
     await getData(year, account, onlyChecking);
   },
   { flush: "post" },
