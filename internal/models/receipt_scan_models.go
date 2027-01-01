@@ -58,6 +58,11 @@ type ReceiptScanItem struct {
 	TransactionID *int64          `json:"transaction_id"`
 }
 
+type KnownReceiptItem struct {
+	NameKey    string
+	CategoryID int64
+}
+
 var ReceiptScanSort = SortSpec[ReceiptScan]{
 	Fields: map[string]SortKey[ReceiptScan]{
 		"created_at": {Column: "receipt_scans.created_at", Value: func(s ReceiptScan) any { return s.CreatedAt }},

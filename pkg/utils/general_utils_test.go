@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"wealth-warden/internal/apperr"
+	"wealth-warden/internal/models"
 	"wealth-warden/pkg/utils"
 
 	"github.com/shopspring/decimal"
@@ -403,4 +404,41 @@ func TestReceiptDescription(t *testing.T) {
 	assert.Equal(t, "Milk", utils.ReceiptDescription("", "Milk"))
 	assert.Empty(t, utils.ReceiptDescription("", ""))
 	assert.Equal(t, strings.Repeat("č", utils.MaxReceiptTextLength), utils.ReceiptDescription(strings.Repeat("č", 300), ""))
+}
+
+func TestKnownItemCategory(t *testing.T) {
+	known := []models.KnownReceiptItem{
+		{NameKey: "sportness plo.bel.kris cok 45g", CategoryID: 1},
+		{NameKey: "lotte aloe vera brez sla.eooml", CategoryID: 2},
+		{NameKey: "bread", CategoryID: 3},
+		{NameKey: "br.ead", CategoryID: 4},
+		{NameKey: "--", CategoryID: 5},
+	}
+
+	tests := []struct {
+		name string
+		item string
+		want int64
+	}{
+		{"punctuation and lookalikes", "sportness plo.bel.kris.cok 459", 1},
+		{"a wrong character", "lotte aloe vera brez s1a.500m1", 2},
+		{"a letter with a caron", "Sportness plo.bel.kris.čok 45g", 1},
+		{"too many wrong characters", "sportness ban.cok.kris 45g", 0},
+		{"another product", "barebells prot.pl.b.co.ma.55g", 0},
+		{"a short name must be equal", "broad", 0},
+		{"the first of two equal names", "bread", 3},
+		{"no letters", "**", 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := utils.KnownItemCategory(known, tt.item)
+			if tt.want == 0 {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, tt.want, *got)
+		})
+	}
 }

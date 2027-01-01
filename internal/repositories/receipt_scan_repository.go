@@ -25,7 +25,7 @@ type ReceiptScanRepositoryInterface interface {
 	ReplaceReceiptScanItems(ctx context.Context, tx *gorm.DB, scanID int64, items []models.ReceiptScanItem) error
 	InsertReceiptScanItem(ctx context.Context, tx *gorm.DB, newRecord *models.ReceiptScanItem) error
 	LinkReceiptScanItems(ctx context.Context, tx *gorm.DB, scanID int64, IDs []int64, transactionID int64, categoryID *int64) (int64, error)
-	FindItemCategoryIDs(ctx context.Context, tx *gorm.DB, userID int64, shopKey string, nameKeys []string) (map[string]int64, error)
+	FindKnownReceiptItems(ctx context.Context, tx *gorm.DB, userID int64, shopKey string, limit int) ([]models.KnownReceiptItem, error)
 	ReceiptConfirmedBefore(ctx context.Context, tx *gorm.DB, userID int64, day string, amount decimal.Decimal) (bool, error)
 	ExpenseExists(ctx context.Context, tx *gorm.DB, userID int64, day time.Time, amount decimal.Decimal) (bool, error)
 	FindExpiredReceiptScans(ctx context.Context, tx *gorm.DB) ([]models.ReceiptScan, error)
@@ -141,35 +141,29 @@ func (r *ReceiptScanRepository) LinkReceiptScanItems(ctx context.Context, tx *go
 	return res.RowsAffected, res.Error
 }
 
-// FindItemCategoryIDs maps each known item name to the category of its last transaction from the shop.
-func (r *ReceiptScanRepository) FindItemCategoryIDs(ctx context.Context, tx *gorm.DB, userID int64, shopKey string, nameKeys []string) (map[string]int64, error) {
+func (r *ReceiptScanRepository) FindKnownReceiptItems(ctx context.Context, tx *gorm.DB, userID int64, shopKey string, limit int) ([]models.KnownReceiptItem, error) {
 	db := tx
 	if db == nil {
 		db = r.db
 	}
 	db = db.WithContext(ctx)
 
-	var rows []struct {
-		NameKey    string
-		CategoryID int64
-	}
+	var records []models.KnownReceiptItem
 	err := db.Raw(`
-        SELECT DISTINCT ON (i.name_key) i.name_key, c.id AS category_id
-        FROM receipt_scan_items i
-        INNER JOIN receipt_scans rs ON rs.id = i.scan_id
-        INNER JOIN transactions t ON t.id = i.transaction_id AND t.deleted_at IS NULL
-        INNER JOIN categories c ON c.id = t.category_id AND c.deleted_at IS NULL AND c.classification = 'expense'
-        WHERE rs.user_id = ? AND rs.shop_key = ? AND rs.status = 'confirmed' AND i.name_key IN ?
-        ORDER BY i.name_key, rs.confirmed_at DESC, i.id DESC
-    `, userID, shopKey, nameKeys).Scan(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	categories := make(map[string]int64, len(rows))
-	for _, row := range rows {
-		categories[row.NameKey] = row.CategoryID
-	}
-	return categories, nil
+        SELECT name_key, category_id
+        FROM (
+            SELECT DISTINCT ON (i.name_key) i.name_key, c.id AS category_id, rs.confirmed_at, i.id AS item_id
+            FROM receipt_scan_items i
+            INNER JOIN receipt_scans rs ON rs.id = i.scan_id
+            INNER JOIN transactions t ON t.id = i.transaction_id AND t.deleted_at IS NULL
+            INNER JOIN categories c ON c.id = t.category_id AND c.deleted_at IS NULL AND c.classification = 'expense'
+            WHERE rs.user_id = ? AND rs.shop_key = ? AND rs.status = 'confirmed'
+            ORDER BY i.name_key, rs.confirmed_at DESC, i.id DESC
+        ) known
+        ORDER BY confirmed_at DESC, item_id DESC
+        LIMIT ?
+    `, userID, shopKey, limit).Scan(&records).Error
+	return records, err
 }
 
 // ReceiptConfirmedBefore finds a receipt that was split into items, where no single transaction has
