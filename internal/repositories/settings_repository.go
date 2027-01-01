@@ -15,6 +15,7 @@ type SettingsRepositoryInterface interface {
 	UpdateGeneralSettings(ctx context.Context, tx *gorm.DB, record models.SettingsGeneral) error
 	FetchUserSettings(ctx context.Context, tx *gorm.DB, userID int64) (*models.SettingsUser, error)
 	UpdateUserSettings(ctx context.Context, tx *gorm.DB, userID int64, record models.SettingsUser) error
+	UpdateReceiptScanningProvider(ctx context.Context, tx *gorm.DB, provider models.ReceiptScanningProvider, url *string) error
 }
 
 type SettingsRepository struct {
@@ -134,4 +135,21 @@ func (r *SettingsRepository) UpdateUserSettings(ctx context.Context, tx *gorm.DB
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+func (r *SettingsRepository) UpdateReceiptScanningProvider(ctx context.Context, tx *gorm.DB, provider models.ReceiptScanningProvider, url *string) error {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	// The table holds exactly one row.
+	return db.Model(&models.SettingsGeneral{}).
+		Where("TRUE").
+		Updates(map[string]any{
+			"receipt_scanning_provider":     provider,
+			"receipt_scanning_provider_url": url,
+			"updated_at":                    time.Now().UTC(),
+		}).Error
 }

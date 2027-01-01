@@ -16,10 +16,11 @@ func strPtr(s string) *string {
 
 func SeedDefaultSettings(ctx context.Context, db *gorm.DB, cfg *config.Config) error {
 	defaults := models.SettingsGeneral{
-		SupportEmail:    strPtr("support@wealth.warden"),
-		DefaultLocale:   "en",
-		DefaultTZ:       "UTC",
-		MaxUserAccounts: 25,
+		SupportEmail:            strPtr("support@wealth.warden"),
+		DefaultLocale:           "en",
+		DefaultTZ:               "UTC",
+		MaxUserAccounts:         25,
+		ReceiptScanningProvider: models.ReceiptScanningProviderInvoicr,
 	}
 
 	if err := db.WithContext(ctx).

@@ -117,3 +117,24 @@ func (s *SettingsServiceTestSuite) TestUpdateGeneralSettings() {
 	s.Equal("Europe/Ljubljana", settings.DefaultTZ)
 	s.Equal(30, settings.MaxUserAccounts)
 }
+
+func (s *SettingsServiceTestSuite) TestUpdateReceiptScanProvider() {
+	svc := s.TC.App.SettingsService
+	saved := func() *string {
+		settings, err := svc.FetchGeneralSettings(s.Ctx)
+		s.Require().NoError(err)
+		s.Equal(models.ReceiptScanningProviderInvoicr, settings.ReceiptScanningProvider)
+		return settings.ReceiptScanningProviderURL
+	}
+
+	s.Require().NoError(svc.UpdateReceiptScanProvider(s.Ctx, 1, models.ReceiptScanProviderReq{Provider: models.ReceiptScanningProviderInvoicr, URL: " http://localhost:8080/ "}))
+	s.Equal("http://localhost:8080", utils.SafeString(saved()))
+
+	for _, url := range []string{"ftp://invoicr", "invoicr:8080", "http://user:pass@invoicr"} {
+		s.Require().Error(svc.UpdateReceiptScanProvider(s.Ctx, 1, models.ReceiptScanProviderReq{Provider: models.ReceiptScanningProviderInvoicr, URL: url}), url)
+	}
+	s.Equal("http://localhost:8080", utils.SafeString(saved()))
+
+	s.Require().NoError(svc.UpdateReceiptScanProvider(s.Ctx, 1, models.ReceiptScanProviderReq{Provider: models.ReceiptScanningProviderInvoicr}))
+	s.Nil(saved())
+}

@@ -2,14 +2,20 @@ package models
 
 import "time"
 
+type ReceiptScanningProvider string
+
+const ReceiptScanningProviderInvoicr ReceiptScanningProvider = "invoicr"
+
 type SettingsGeneral struct {
-	ID              int64     `gorm:"primaryKey" json:"id"`
-	SupportEmail    *string   `gorm:"column:support_email" json:"support_email"`
-	DefaultLocale   string    `gorm:"column:default_locale" json:"default_locale"`
-	DefaultTZ       string    `gorm:"column:default_timezone" json:"default_timezone"`
-	MaxUserAccounts int       `gorm:"column:max_accounts_per_user" json:"max_user_accounts"`
-	CreatedAt       time.Time `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt       time.Time `gorm:"column:updated_at" json:"updated_at"`
+	ID                         int64                   `gorm:"primaryKey" json:"id"`
+	SupportEmail               *string                 `gorm:"column:support_email" json:"support_email"`
+	DefaultLocale              string                  `gorm:"column:default_locale" json:"default_locale"`
+	DefaultTZ                  string                  `gorm:"column:default_timezone" json:"default_timezone"`
+	MaxUserAccounts            int                     `gorm:"column:max_accounts_per_user" json:"max_user_accounts"`
+	ReceiptScanningProvider    ReceiptScanningProvider `gorm:"column:receipt_scanning_provider" json:"receipt_scanning_provider"`
+	ReceiptScanningProviderURL *string                 `gorm:"column:receipt_scanning_provider_url" json:"receipt_scanning_provider_url"`
+	CreatedAt                  time.Time               `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt                  time.Time               `gorm:"column:updated_at" json:"updated_at"`
 }
 
 func (SettingsGeneral) TableName() string {
@@ -58,6 +64,11 @@ type PreferenceSettingsReq struct {
 	Timezone              string  `json:"timezone"`
 	DefaultCurrency       string  `json:"default_currency"`
 	DefaultSheetSeparator string  `json:"default_sheet_separator"`
+}
+
+type ReceiptScanProviderReq struct {
+	Provider ReceiptScanningProvider `json:"provider" validate:"required,oneof=invoicr"`
+	URL      string                  `json:"url" validate:"max=500"`
 }
 
 type CompleteSetupReq struct {
