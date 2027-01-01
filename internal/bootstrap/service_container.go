@@ -18,34 +18,35 @@ import (
 )
 
 type ServiceContainer struct {
-	Config              *config.Config
-	DB                  *gorm.DB
-	SessionStore        *sessions.Store
-	AuthzService        *authz.Service
-	BackofficeService   *services.BackofficeService
-	FeatureFlagService  *services.FeatureFlagService
-	JobService          *services.JobService
-	AuthService         *services.AuthService
-	UserService         *services.UserService
-	LoggingService      *services.LoggingService
-	AccountService      *services.AccountService
-	BalanceService      *services.BalanceService
-	TransactionService  *services.TransactionService
-	SettingsService     *services.SettingsService
-	RoleService         *services.RolePermissionService
-	ImportService       *services.ImportService
-	ExportService       *services.ExportService
-	InvestmentService   *services.InvestmentService
-	NotesService        *services.NotesService
-	RulesService        *services.RulesService
-	AnalyticsService    *services.AnalyticsService
-	SavingsService      *services.SavingsService
-	NotificationService *services.NotificationService
-	NotifDispatcher     jobqueue.NotificationDispatcher
-	ReceiptScanService  *services.ReceiptScanService
-	JobDispatcher       jobqueue.Dispatcher
-	SessionsService     *services.SessionsService
-	Hub                 *ws.Hub
+	Config                  *config.Config
+	DB                      *gorm.DB
+	SessionStore            *sessions.Store
+	AuthzService            *authz.Service
+	BackofficeService       *services.BackofficeService
+	FeatureFlagService      *services.FeatureFlagService
+	JobService              *services.JobService
+	AuthService             *services.AuthService
+	UserService             *services.UserService
+	LoggingService          *services.LoggingService
+	AccountService          *services.AccountService
+	BalanceService          *services.BalanceService
+	TransactionService      *services.TransactionService
+	SettingsService         *services.SettingsService
+	RoleService             *services.RolePermissionService
+	ImportService           *services.ImportService
+	ExportService           *services.ExportService
+	InvestmentService       *services.InvestmentService
+	NotesService            *services.NotesService
+	RulesService            *services.RulesService
+	AnalyticsService        *services.AnalyticsService
+	SavingsService          *services.SavingsService
+	NotificationService     *services.NotificationService
+	NotifDispatcher         jobqueue.NotificationDispatcher
+	ReceiptScanService      *services.ReceiptScanService
+	VehicleValuationService *services.VehicleValuationService
+	JobDispatcher           jobqueue.Dispatcher
+	SessionsService         *services.SessionsService
+	Hub                     *ws.Hub
 }
 
 func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, logger *zap.Logger, jobDispatcher jobqueue.Dispatcher, jobManager jobqueue.JobManager, priceFetcher finance.PriceFetcher) (*ServiceContainer, error) {
@@ -89,13 +90,14 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 	savingsRepo := repositories.NewSavingsRepository(db)
 	notificationRepo := repositories.NewNotificationRepository(db)
 	receiptScanRepo := repositories.NewReceiptScanRepository(db)
+	vehicleRepo := repositories.NewVehicleRepository(db)
 
 	// Initialize services
 	loggingService := services.NewLoggingService(loggingRepo)
 	authService := services.NewAuthService(logger.Named("auth_srv"), userRepo, roleRepo, settingsRepo, featureFlagRepo, jobDispatcher, mail, sessionStore, cfg.Release)
 	roleService := services.NewRolePermissionService(logger.Named("role_srv"), roleRepo, jobDispatcher, authzSvc)
 	userService := services.NewUserService(logger.Named("user_srv"), userRepo, roleRepo, jobDispatcher, mail, sessionStore, authzSvc)
-	accountService := services.NewAccountService(logger.Named("account_srv"), accountRepo, balanceRepo, transactionRepo, settingsRepo, savingsRepo, investmentRepo, jobDispatcher, priceFetcher)
+	accountService := services.NewAccountService(logger.Named("account_srv"), accountRepo, balanceRepo, transactionRepo, settingsRepo, savingsRepo, investmentRepo, vehicleRepo, jobDispatcher, priceFetcher)
 	balanceService := services.NewBalanceService(logger.Named("balance_srv"), balanceRepo)
 	transactionService := services.NewTransactionService(logger.Named("transaction_srv"), transactionRepo, accountRepo, balanceRepo, settingsRepo, savingsRepo, rulesRepo, jobDispatcher)
 	settingsService := services.NewSettingsService(cfg, logger.Named("settings_srv"), settingsRepo, userRepo, accountRepo, jobDispatcher, sessionStore)
@@ -112,36 +114,38 @@ func NewServiceContainer(cfg *config.Config, db *gorm.DB, rdb *redis.Client, log
 	notificationService := services.NewNotificationService(notificationRepo)
 	notifDispatcher := jobqueue.NewNotificationDispatcher(jobDispatcher)
 	receiptScanService := services.NewReceiptScanService(cfg, logger.Named("receipt_scan_srv"), receiptScanRepo, settingsRepo, accountRepo, balanceRepo, transactionRepo, rulesRepo, transactionService, jobDispatcher, hub)
+	vehicleValuationService := services.NewVehicleValuationService(cfg, logger.Named("vehicle_valuation_srv"), vehicleRepo, accountRepo, balanceRepo, transactionRepo, savingsRepo, settingsRepo, featureFlagRepo, jobDispatcher, hub)
 	sessionsService := services.NewSessionsService(sessionStore, hub)
 
 	return &ServiceContainer{
-		Config:              cfg,
-		DB:                  db,
-		SessionStore:        sessionStore,
-		BackofficeService:   backOfficeService,
-		FeatureFlagService:  featureFlagService,
-		JobService:          jobService,
-		AuthzService:        authzSvc,
-		AuthService:         authService,
-		UserService:         userService,
-		LoggingService:      loggingService,
-		AccountService:      accountService,
-		BalanceService:      balanceService,
-		TransactionService:  transactionService,
-		SettingsService:     settingsService,
-		RoleService:         roleService,
-		ImportService:       importService,
-		ExportService:       exportService,
-		InvestmentService:   investmentService,
-		NotesService:        notesService,
-		RulesService:        rulesService,
-		AnalyticsService:    analyticsService,
-		SavingsService:      savingsService,
-		NotificationService: notificationService,
-		NotifDispatcher:     notifDispatcher,
-		ReceiptScanService:  receiptScanService,
-		JobDispatcher:       jobDispatcher,
-		SessionsService:     sessionsService,
-		Hub:                 hub,
+		Config:                  cfg,
+		DB:                      db,
+		SessionStore:            sessionStore,
+		BackofficeService:       backOfficeService,
+		FeatureFlagService:      featureFlagService,
+		JobService:              jobService,
+		AuthzService:            authzSvc,
+		AuthService:             authService,
+		UserService:             userService,
+		LoggingService:          loggingService,
+		AccountService:          accountService,
+		BalanceService:          balanceService,
+		TransactionService:      transactionService,
+		SettingsService:         settingsService,
+		RoleService:             roleService,
+		ImportService:           importService,
+		ExportService:           exportService,
+		InvestmentService:       investmentService,
+		NotesService:            notesService,
+		RulesService:            rulesService,
+		AnalyticsService:        analyticsService,
+		SavingsService:          savingsService,
+		NotificationService:     notificationService,
+		NotifDispatcher:         notifDispatcher,
+		ReceiptScanService:      receiptScanService,
+		VehicleValuationService: vehicleValuationService,
+		JobDispatcher:           jobDispatcher,
+		SessionsService:         sessionsService,
+		Hub:                     hub,
 	}, nil
 }

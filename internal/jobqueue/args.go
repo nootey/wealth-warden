@@ -230,3 +230,14 @@ func (ReceiptScanArgs) Kind() string { return TypeReceiptScan }
 type ReceiptCleanupArgs struct{}
 
 func (ReceiptCleanupArgs) Kind() string { return TypeReceiptCleanup }
+
+type VehicleValuationArgs struct {
+	ValuationID int64
+	UserID      int64
+}
+
+func (VehicleValuationArgs) Kind() string { return TypeVehicleValuation }
+
+type VehicleValuationSyncArgs struct{}
+
+func (VehicleValuationSyncArgs) Kind() string { return TypeVehicleValuationSync }

@@ -17,6 +17,8 @@ type SettingsRepositoryInterface interface {
 	UpdateUserSettings(ctx context.Context, tx *gorm.DB, userID int64, record models.SettingsUser) error
 	UpdateReceiptScanSettings(ctx context.Context, tx *gorm.DB, userID int64, record models.SettingsUser) error
 	UpdateReceiptScanningProvider(ctx context.Context, tx *gorm.DB, provider models.ReceiptScanningProvider, url *string) error
+	UpdateVehicleValuationSettings(ctx context.Context, tx *gorm.DB, userID int64, record models.SettingsUser) error
+	UpdateVehicleValuationProvider(ctx context.Context, tx *gorm.DB, provider models.VehicleValuationProvider, url *string) error
 }
 
 type SettingsRepository struct {
@@ -178,5 +180,46 @@ func (r *SettingsRepository) UpdateReceiptScanningProvider(ctx context.Context, 
 			"receipt_scanning_provider":     provider,
 			"receipt_scanning_provider_url": url,
 			"updated_at":                    time.Now().UTC(),
+		}).Error
+}
+
+func (r *SettingsRepository) UpdateVehicleValuationSettings(ctx context.Context, tx *gorm.DB, userID int64, record models.SettingsUser) error {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	res := db.Model(&models.SettingsUser{}).
+		Where("user_id = ?", userID).
+		Updates(map[string]any{
+			"vehicle_valuation_enabled":       record.VehicleValuationEnabled,
+			"vehicle_valuation_api_key":       record.VehicleValuationAPIKey,
+			"vehicle_valuation_deduction_pct": record.VehicleValuationDeductionPct,
+			"updated_at":                      time.Now().UTC(),
+		})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func (r *SettingsRepository) UpdateVehicleValuationProvider(ctx context.Context, tx *gorm.DB, provider models.VehicleValuationProvider, url *string) error {
+	db := tx
+	if db == nil {
+		db = r.db
+	}
+	db = db.WithContext(ctx)
+
+	// The table holds exactly one row.
+	return db.Model(&models.SettingsGeneral{}).
+		Where("TRUE").
+		Updates(map[string]any{
+			"vehicle_valuation_provider":     provider,
+			"vehicle_valuation_provider_url": url,
+			"updated_at":                     time.Now().UTC(),
 		}).Error
 }

@@ -24,6 +24,7 @@ type Account struct {
 	OpenedAt          time.Time        `gorm:"not null" json:"opened_at"`
 	UpdatedAt         time.Time        `gorm:"autoUpdateTime" json:"updated_at"`
 	ClosedAt          *time.Time       `gorm:"column:closed_at;index" json:"closed_at"`
+	Vehicle           *Vehicle         `gorm:"-" json:"vehicle,omitempty"`
 }
 
 var AccountSort = SortSpec[Account]{
@@ -49,6 +50,10 @@ type AccountType struct {
 	UpdatedAt      time.Time `gorm:"autoUpdateTime" json:"updated_at"`
 }
 
+func (t AccountType) IsCar() bool {
+	return t.Type == VehicleAccountType && t.Subtype == VehicleAccountSubtype
+}
+
 type AccountReq struct {
 	Name              string           `json:"name" validate:"required,max=100"`
 	AccountTypeID     int64            `json:"account_type_id" validate:"required"`
@@ -59,6 +64,7 @@ type AccountReq struct {
 	CreditLimit       *decimal.Decimal `json:"credit_limit"`
 	IncludeInNetWorth *bool            `json:"include_in_net_worth"`
 	OpenedAt          time.Time        `json:"opened_at"`
+	Vehicle           *VehicleReq      `json:"vehicle"` // nil keeps the saved details
 }
 
 type AccountProjectionReq struct {

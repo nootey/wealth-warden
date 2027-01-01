@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"strings"
 	"testing"
 	"wealth-warden/internal/config"
 
@@ -78,15 +79,18 @@ func TestLoadConfig_ReleaseAcceptsRedisPassword(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-func TestLoadConfig_ChecksWebhookSecret(t *testing.T) {
-	t.Setenv("RECEIPT_SCANNING_WEBHOOK_SECRET", "whsec_c2hvcnQ=")
-	_, err := config.LoadConfig()
-	require.ErrorContains(t, err, "receipt_scanning_webhook_secret")
+func TestLoadConfig_ChecksWebhookSecrets(t *testing.T) {
+	for _, name := range []string{"RECEIPT_SCANNING_WEBHOOK_SECRET", "VEHICLE_VALUATIONS_WEBHOOK_SECRET"} {
+		t.Setenv(name, "whsec_c2hvcnQ=")
+		_, err := config.LoadConfig()
+		require.ErrorContains(t, err, strings.ToLower(name))
+		t.Setenv(name, "whsec_a2tra2tra2tra2tra2tra2tra2tra2tr")
+	}
 
-	t.Setenv("RECEIPT_SCANNING_WEBHOOK_SECRET", "whsec_a2tra2tra2tra2tra2tra2tra2tra2tr")
 	cfg, err := config.LoadConfig()
 	require.NoError(t, err)
 	assert.NotEmpty(t, cfg.ReceiptScanningWebhookSecret)
+	assert.NotEmpty(t, cfg.VehicleValuationsWebhookSecret)
 }
 
 func TestLoadConfig_RejectsShortEncryptionKey(t *testing.T) {

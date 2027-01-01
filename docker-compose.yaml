@@ -75,7 +75,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - OTEL_EXPORTER_OTLP_ENDPOINT=tempo:4317
-    # Lets the API reach an invoicr that runs on the host (receipt scanning)
+    # Lets the API reach a provider that runs on the host (receipt scanning, vehicle valuations)
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

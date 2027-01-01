@@ -17,10 +17,14 @@ import (
 	"wealth-warden/internal/sessions"
 	"wealth-warden/pkg/invoicr"
 	"wealth-warden/pkg/utils"
+	"wealth-warden/pkg/vehiclevaluation"
 
+	"github.com/shopspring/decimal"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
+
+var maxVehicleValuationDeduction = decimal.NewFromInt(90)
 
 type SettingsServiceInterface interface {
 	FetchGeneralSettings(ctx context.Context) (*models.SettingsGeneral, error)
@@ -34,6 +38,10 @@ type SettingsServiceInterface interface {
 	UpdateReceiptScanSettings(ctx context.Context, userID int64, req models.ReceiptScanSettingsReq) error
 	UpdateReceiptScanProvider(ctx context.Context, userID int64, req models.ReceiptScanProviderReq) error
 	TestReceiptScanConnection(ctx context.Context, userID int64, req models.ReceiptScanTestReq) error
+	FetchVehicleValuationSettings(ctx context.Context, userID int64) (*models.VehicleValuationSettings, error)
+	UpdateVehicleValuationSettings(ctx context.Context, userID int64, req models.VehicleValuationSettingsReq) error
+	UpdateVehicleValuationProvider(ctx context.Context, userID int64, req models.VehicleValuationProviderReq) error
+	TestVehicleValuationConnection(ctx context.Context, userID int64, req models.VehicleValuationTestReq) error
 }
 
 type SettingsService struct {
@@ -465,7 +473,7 @@ func (s *SettingsService) UpdateReceiptScanSettings(ctx context.Context, userID 
 		// Only the fact that it changed, never the key.
 		utils.CompareChanges("", "changed", changes, "receipt_scan_api_key")
 	}
-	return s.logReceiptScanChanges(ctx, userID, "user_settings", changes)
+	return s.logSettingsChanges(ctx, userID, "user_settings", changes)
 }
 
 func (s *SettingsService) UpdateReceiptScanProvider(ctx context.Context, userID int64, req models.ReceiptScanProviderReq) error {
@@ -476,7 +484,7 @@ func (s *SettingsService) UpdateReceiptScanProvider(ctx context.Context, userID 
 
 	var url *string
 	if trimmed := strings.TrimRight(strings.TrimSpace(req.URL), "/"); trimmed != "" {
-		if err := invoicr.ValidateURL(trimmed); err != nil {
+		if err := utils.ValidateServiceURL(trimmed); err != nil {
 			return apperr.Wrap(apperr.Validation, "The URL is not valid: "+err.Error(), err)
 		}
 		url = &trimmed
@@ -488,10 +496,10 @@ func (s *SettingsService) UpdateReceiptScanProvider(ctx context.Context, userID 
 	changes := utils.InitChanges()
 	utils.CompareChanges(string(existing.ReceiptScanningProvider), string(req.Provider), changes, "receipt_scanning_provider")
 	utils.CompareChanges(utils.SafeString(existing.ReceiptScanningProviderURL), utils.SafeString(url), changes, "receipt_scanning_provider_url")
-	return s.logReceiptScanChanges(ctx, userID, "general_settings", changes)
+	return s.logSettingsChanges(ctx, userID, "general_settings", changes)
 }
 
-func (s *SettingsService) logReceiptScanChanges(ctx context.Context, userID int64, category string, changes *utils.Changes) error {
+func (s *SettingsService) logSettingsChanges(ctx context.Context, userID int64, category string, changes *utils.Changes) error {
 	if changes.IsEmpty() {
 		return nil
 	}
@@ -513,7 +521,7 @@ func (s *SettingsService) TestReceiptScanConnection(ctx context.Context, userID 
 	if url == "" {
 		return ErrReceiptScanNotSetUp
 	}
-	if err := invoicr.ValidateURL(url); err != nil {
+	if err := utils.ValidateServiceURL(url); err != nil {
 		return apperr.Wrap(apperr.Validation, "The URL is not valid: "+err.Error(), err)
 	}
 
@@ -537,6 +545,129 @@ func (s *SettingsService) TestReceiptScanConnection(ctx context.Context, userID 
 
 	if err := invoicr.NewClient(url, key).Check(ctx); err != nil {
 		return apperr.Wrap(apperr.Conflict, invoicr.ErrorMessage(err), err)
+	}
+	return nil
+}
+
+func (s *SettingsService) FetchVehicleValuationSettings(ctx context.Context, userID int64) (*models.VehicleValuationSettings, error) {
+	general, err := s.repo.FetchGeneralSettings(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := s.repo.FetchUserSettings(ctx, nil, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &models.VehicleValuationSettings{
+		Available:    s.cfg.EncryptionKey != "" && s.cfg.VehicleValuationsWebhookSecret != "",
+		URLSet:       general.VehicleValuationProviderURL != nil,
+		Enabled:      settings.VehicleValuationEnabled,
+		HasAPIKey:    settings.VehicleValuationAPIKey != nil,
+		DeductionPct: settings.VehicleValuationDeductionPct,
+	}, nil
+}
+
+func (s *SettingsService) UpdateVehicleValuationSettings(ctx context.Context, userID int64, req models.VehicleValuationSettingsReq) error {
+	general, err := s.repo.FetchGeneralSettings(ctx, nil)
+	if err != nil {
+		return err
+	}
+	existing, err := s.repo.FetchUserSettings(ctx, nil, userID)
+	if err != nil {
+		return err
+	}
+
+	record := models.SettingsUser{
+		VehicleValuationEnabled:      req.Enabled,
+		VehicleValuationAPIKey:       existing.VehicleValuationAPIKey,
+		VehicleValuationDeductionPct: req.DeductionPct.Round(2),
+	}
+	if record.VehicleValuationDeductionPct.IsNegative() || record.VehicleValuationDeductionPct.GreaterThan(maxVehicleValuationDeduction) {
+		return apperr.New(apperr.Validation, fmt.Sprintf("The deduction must be from 0 to %s percent", maxVehicleValuationDeduction))
+	}
+	if req.APIKey != nil {
+		record.VehicleValuationAPIKey = nil
+		if key := strings.TrimSpace(*req.APIKey); key != "" {
+			if s.cfg.EncryptionKey == "" {
+				return apperr.New(apperr.Conflict, "The server has no encryption key, so it cannot save the API key")
+			}
+			encrypted, err := utils.EncryptString(s.cfg.EncryptionKey, key, utils.VehicleValuationKeyPurpose(userID))
+			if err != nil {
+				return err
+			}
+			record.VehicleValuationAPIKey = &encrypted
+		}
+	}
+	if req.Enabled && (general.VehicleValuationProviderURL == nil || record.VehicleValuationAPIKey == nil) {
+		return ErrVehicleValuationNotSetUp
+	}
+
+	if err := s.repo.UpdateVehicleValuationSettings(ctx, nil, userID, record); err != nil {
+		return err
+	}
+
+	changes := utils.InitChanges()
+	utils.CompareChanges(strconv.FormatBool(existing.VehicleValuationEnabled), strconv.FormatBool(req.Enabled), changes, "vehicle_valuation_enabled")
+	utils.CompareDecimalChange(&existing.VehicleValuationDeductionPct, &record.VehicleValuationDeductionPct, changes, "vehicle_valuation_deduction_pct", 2)
+	if req.APIKey != nil {
+		// Only the fact that it changed, never the key.
+		utils.CompareChanges("", "changed", changes, "vehicle_valuation_api_key")
+	}
+	return s.logSettingsChanges(ctx, userID, "user_settings", changes)
+}
+
+func (s *SettingsService) UpdateVehicleValuationProvider(ctx context.Context, userID int64, req models.VehicleValuationProviderReq) error {
+	existing, err := s.repo.FetchGeneralSettings(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	var url *string
+	if trimmed := strings.TrimRight(strings.TrimSpace(req.URL), "/"); trimmed != "" {
+		if err := utils.ValidateServiceURL(trimmed); err != nil {
+			return apperr.Wrap(apperr.Validation, "The URL is not valid: "+err.Error(), err)
+		}
+		url = &trimmed
+	}
+	if err := s.repo.UpdateVehicleValuationProvider(ctx, nil, req.Provider, url); err != nil {
+		return err
+	}
+
+	changes := utils.InitChanges()
+	utils.CompareChanges(string(existing.VehicleValuationProvider), string(req.Provider), changes, "vehicle_valuation_provider")
+	utils.CompareChanges(utils.SafeString(existing.VehicleValuationProviderURL), utils.SafeString(url), changes, "vehicle_valuation_provider_url")
+	return s.logSettingsChanges(ctx, userID, "general_settings", changes)
+}
+
+func (s *SettingsService) TestVehicleValuationConnection(ctx context.Context, userID int64, req models.VehicleValuationTestReq) error {
+	general, err := s.repo.FetchGeneralSettings(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if general.VehicleValuationProviderURL == nil {
+		return ErrVehicleValuationNotSetUp
+	}
+
+	var key string
+	if req.APIKey != nil {
+		key = strings.TrimSpace(*req.APIKey)
+	} else {
+		settings, err := s.repo.FetchUserSettings(ctx, nil, userID)
+		if err != nil {
+			return err
+		}
+		if settings.VehicleValuationAPIKey != nil {
+			if key, err = utils.DecryptString(s.cfg.EncryptionKey, *settings.VehicleValuationAPIKey, utils.VehicleValuationKeyPurpose(userID)); err != nil {
+				return ErrVehicleValuationBadCipher
+			}
+		}
+	}
+	if key == "" {
+		return ErrVehicleValuationNotSetUp
+	}
+
+	if err := vehiclevaluation.NewClient(*general.VehicleValuationProviderURL, key).Check(ctx); err != nil {
+		return apperr.Wrap(apperr.Conflict, vehiclevaluation.ErrorMessage(err), err)
 	}
 	return nil
 }

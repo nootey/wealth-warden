@@ -25,6 +25,8 @@ const (
 	TypeApplyRules             = "apply_rules"
 	TypeReceiptScan            = "receipt_scan"
 	TypeReceiptCleanup         = "receipt_cleanup"
+	TypeVehicleValuation       = "vehicle_valuation"
+	TypeVehicleValuationSync   = "vehicle_valuation_sync"
 )
 
 // Kinds a user may see and act on from their own settings pages.

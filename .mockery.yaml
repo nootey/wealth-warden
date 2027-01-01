@@ -22,6 +22,7 @@ packages:
       SavingsServiceInterface:
       InvestmentServiceInterface:
       ReceiptScanServiceInterface:
+      VehicleValuationServiceInterface:
       SettingsServiceInterface:
   wealth-warden/pkg/validators:
     interfaces:

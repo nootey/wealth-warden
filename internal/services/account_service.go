@@ -70,6 +70,7 @@ type AccountService struct {
 	settingsRepo     repositories.SettingsRepositoryInterface
 	savingsRepo      repositories.SavingsRepositoryInterface
 	investmentRepo   repositories.InvestmentRepositoryInterface
+	vehicleRepo      repositories.VehicleRepositoryInterface
 	jobDispatcher    jobqueue.Dispatcher
 	priceFetchClient finance.PriceFetcher
 	logger           *zap.Logger
@@ -83,6 +84,7 @@ func NewAccountService(
 	settingsRepo *repositories.SettingsRepository,
 	savingsRepo *repositories.SavingsRepository,
 	investmentRepo *repositories.InvestmentRepository,
+	vehicleRepo *repositories.VehicleRepository,
 	jobDispatcher jobqueue.Dispatcher,
 	priceFetchClient finance.PriceFetcher,
 ) *AccountService {
@@ -93,6 +95,7 @@ func NewAccountService(
 		settingsRepo:     settingsRepo,
 		savingsRepo:      savingsRepo,
 		investmentRepo:   investmentRepo,
+		vehicleRepo:      vehicleRepo,
 		jobDispatcher:    jobDispatcher,
 		priceFetchClient: priceFetchClient,
 		logger:           logger,
@@ -107,21 +110,11 @@ func (s *AccountService) LogBalanceChange(ctx context.Context, account *models.A
 		return err
 	}
 
-	startBalance := endBalance.Sub(change)
-
-	changes := utils.InitChanges()
-	utils.CompareChanges("", account.Name, changes, "account")
-	utils.CompareChanges("", change.StringFixed(2), changes, "change")
-	utils.CompareChanges("", startBalance.StringFixed(2), changes, "start_balance")
-	utils.CompareChanges("", endBalance.StringFixed(2), changes, "end_balance")
-	utils.CompareChanges("", account.Currency, changes, "currency")
-	changes.Stamp("id", strconv.FormatInt(account.ID, 10))
-
 	return s.jobDispatcher.Dispatch(ctx, jobqueue.ActivityLogArgs{
 		Event:       "update",
 		Category:    "balance",
 		Description: nil,
-		Payload:     changes,
+		Payload:     utils.BalanceUpdateChanges(account, change, endBalance),
 		Causer:      &userID,
 	})
 }
@@ -194,6 +187,17 @@ func (s *AccountService) FetchAccountByID(ctx context.Context, userID int64, id 
 	}
 	if err := utils.ValidateAccount(record, ""); err != nil {
 		return nil, err
+	}
+
+	if record.AccountType.IsCar() {
+		if record.Vehicle, err = s.vehicleRepo.FindVehicle(ctx, nil, id, userID); err != nil {
+			return nil, err
+		}
+		if record.Vehicle != nil {
+			if record.Vehicle.LastValuation, err = s.vehicleRepo.FindLatestValuation(ctx, nil, id, userID); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	return record, nil
@@ -347,6 +351,13 @@ func (s *AccountService) InsertAccount(ctx context.Context, userID int64, req *m
 			return 0, err
 		}
 		utils.CompareChanges("", "false", changes, "include_in_net_worth")
+	}
+
+	if req.Vehicle != nil {
+		if err := s.saveVehicle(ctx, tx, userID, accountID, &accType, req.Vehicle, changes); err != nil {
+			tx.Rollback()
+			return 0, err
+		}
 	}
 
 	utils.CompareChanges("", strconv.FormatInt(accountID, 10), changes, "id")
@@ -666,6 +677,13 @@ func (s *AccountService) UpdateAccount(ctx context.Context, userID int64, id int
 		return 0, err
 	}
 
+	if req.Vehicle != nil {
+		if err := s.saveVehicle(ctx, tx, userID, id, &newAccType, req.Vehicle, changes); err != nil {
+			tx.Rollback()
+			return 0, err
+		}
+	}
+
 	if includeInNetWorth != exAcc.IncludeInNetWorth {
 		if err := s.repo.UpdateIncludeInNetWorth(ctx, tx, id, includeInNetWorth); err != nil {
 			tx.Rollback()
@@ -702,6 +720,57 @@ func (s *AccountService) UpdateAccount(ctx context.Context, userID int64, id int
 	}
 
 	return accID, nil
+}
+
+func (s *AccountService) saveVehicle(ctx context.Context, tx *gorm.DB, userID, accountID int64, accType *models.AccountType, req *models.VehicleReq, changes *utils.Changes) error {
+	if !accType.IsCar() {
+		return apperr.New(apperr.Validation, "only car accounts can have vehicle details")
+	}
+	// The models of the next year are on sale before the year starts.
+	if latest := time.Now().Year() + 1; req.Year != nil && *req.Year > latest {
+		return apperr.New(apperr.Validation, fmt.Sprintf("the year of the vehicle must be at most %d", latest))
+	}
+
+	existing, err := s.vehicleRepo.FindVehicle(ctx, tx, accountID, userID)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		existing = &models.Vehicle{PriceSyncDisabled: true}
+	}
+
+	vehicle := &models.Vehicle{
+		AccountID: accountID,
+		Make:      utils.TrimmedOrNil(req.Make),
+		Model:     utils.TrimmedOrNil(req.Model),
+		Year:      req.Year,
+		Km:        req.Km,
+		Fuel:      req.Fuel,
+		Gearbox:   req.Gearbox,
+		HP:        req.HP,
+		Notes:     utils.TrimmedOrNil(req.Notes),
+	}
+	vehicle.PriceSyncDisabled = req.PriceSyncDisabled || !vehicle.HasRequiredDetails()
+	if err := s.vehicleRepo.SaveVehicle(ctx, tx, vehicle); err != nil {
+		return err
+	}
+
+	number := func(n *int) string {
+		if n == nil {
+			return ""
+		}
+		return strconv.Itoa(*n)
+	}
+	utils.CompareChanges(utils.SafeString(existing.Make), utils.SafeString(vehicle.Make), changes, "vehicle_make")
+	utils.CompareChanges(utils.SafeString(existing.Model), utils.SafeString(vehicle.Model), changes, "vehicle_model")
+	utils.CompareChanges(number(existing.Year), number(vehicle.Year), changes, "vehicle_year")
+	utils.CompareChanges(number(existing.Km), number(vehicle.Km), changes, "vehicle_km")
+	utils.CompareChanges(existing.Fuel, vehicle.Fuel, changes, "vehicle_fuel")
+	utils.CompareChanges(existing.Gearbox, vehicle.Gearbox, changes, "vehicle_gearbox")
+	utils.CompareChanges(number(existing.HP), number(vehicle.HP), changes, "vehicle_hp")
+	utils.CompareChanges(utils.SafeString(existing.Notes), utils.SafeString(vehicle.Notes), changes, "vehicle_notes")
+	utils.CompareChanges(strconv.FormatBool(existing.PriceSyncDisabled), strconv.FormatBool(vehicle.PriceSyncDisabled), changes, "vehicle_price_sync_disabled")
+	return nil
 }
 
 func (s *AccountService) ToggleAccountActiveState(ctx context.Context, userID int64, id int64) error {

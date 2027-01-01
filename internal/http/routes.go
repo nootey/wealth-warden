@@ -56,6 +56,7 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 	notificationHandler := httpHandlers.NewNotificationHandler(r.Container.NotificationService)
 	websocketHandler := httpHandlers.NewWebsocketHandler(r.Container.Hub, r.Container.Config)
 	receiptScanHandler := httpHandlers.NewReceiptScanHandler(r.Container.ReceiptScanService, validator)
+	vehicleValuationHandler := httpHandlers.NewVehicleValuationHandler(r.Container.VehicleValuationService)
 	sessionsHandler := httpHandlers.NewSessionsHandler(r.Container.SessionsService)
 
 	// Register routes
@@ -76,6 +77,7 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 		authHandler.PublicRoutes(public.Group("/auth"))
 		userHandler.PublicRoutes(public.Group("/users"))
 		receiptScanHandler.PublicRoutes(public.Group("/receipt-scans"))
+		vehicleValuationHandler.PublicRoutes(public.Group("/vehicle-valuations"))
 	}
 
 	authHandler.Routes(authenticated.Group("/auth"))
@@ -95,6 +97,9 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 	roleHandler.Routes(protected.Group("/users/roles"))
 	receiptScanHandler.Routes(protected.Group("/receipt-scans",
 		middleware.RequireFeature(r.Container.FeatureFlagService, models.FeatureReceiptScanning),
+	))
+	vehicleValuationHandler.Routes(protected.Group("/vehicle-valuations",
+		middleware.RequireFeature(r.Container.FeatureFlagService, models.FeatureVehicleValuations),
 	))
 	settingsHandler.Routes(protected.Group("/settings"))
 	savingsHandler.Routes(protected.Group("/savings"))

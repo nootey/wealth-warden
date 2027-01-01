@@ -58,6 +58,7 @@ func periodicSpecs(cfg config.SchedulerConfig) []periodicSpec {
 		{dailyAt{0, 10}, jobqueue.BalanceBackfillArgs{}, immediate["balance_backfill"]},
 		{dailyAt{0, 20}, jobqueue.RecurringTransactionsArgs{}, immediate["recurring_transactions"]},
 		{dailyAt{0, 30}, jobqueue.ReceiptCleanupArgs{}, immediate["receipt_cleanup"]},
+		{dailyAt{0, 40}, jobqueue.VehicleValuationSyncArgs{}, immediate["vehicle_valuation_sync"]},
 		{river.PeriodicInterval(8 * time.Hour), jobqueue.AssetPriceSyncArgs{}, immediate["asset_price_sync"]},
 	}
 }

@@ -33,6 +33,8 @@ export const JOB_KINDS = [
   "merge_accounts",
   "receipt_scan",
   "receipt_cleanup",
+  "vehicle_valuation",
+  "vehicle_valuation_sync",
 ] as const;
 
 export interface RiverJob {

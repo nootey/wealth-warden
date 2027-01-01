@@ -51,3 +51,7 @@ func DecryptString(key, encrypted, purpose string) (string, error) {
 func ReceiptScanKeyPurpose(userID int64) string {
 	return "receipt_scan_api_key:" + strconv.FormatInt(userID, 10)
 }
+
+func VehicleValuationKeyPurpose(userID int64) string {
+	return "vehicle_valuation_api_key:" + strconv.FormatInt(userID, 10)
+}

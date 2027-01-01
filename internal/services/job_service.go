@@ -21,6 +21,7 @@ var (
 		{ID: jobqueue.TypeAssetHistoryBackfill, Kind: jobqueue.TypeAssetHistoryBackfill, Schedule: "Daily at 00:00 UTC", Queue: jobqueue.QueueScheduler},
 		{ID: jobqueue.TypeBalanceBackfill, Kind: jobqueue.TypeBalanceBackfill, Schedule: "Daily at 00:10 UTC", Queue: jobqueue.QueueScheduler},
 		{ID: jobqueue.TypeRecurringTransactions, Kind: jobqueue.TypeRecurringTransactions, Schedule: "Daily at 00:20 UTC", Queue: jobqueue.QueueScheduler},
+		{ID: jobqueue.TypeVehicleValuationSync, Kind: jobqueue.TypeVehicleValuationSync, Schedule: "Daily at 00:40 UTC", Queue: jobqueue.QueueScheduler},
 		{ID: jobqueue.TypeAssetPriceSync, Kind: jobqueue.TypeAssetPriceSync, Schedule: "Every 8 hours", Queue: jobqueue.QueueScheduler},
 	}
 	ErrInvalidJobState   = apperr.New(apperr.Invalid, "invalid job state")

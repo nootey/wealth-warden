@@ -1,21 +1,22 @@
 package config
 
 type Config struct {
-	Release                      bool            `mapstructure:"release"`
-	FinanceAPIBaseURL            string          `mapstructure:"finance_api_base_url"`
-	EncryptionKey                string          `mapstructure:"encryption_key"`                  // base64 of 32 bytes; empty turns off features that store secrets
-	ReceiptScanningWebhookSecret string          `mapstructure:"receipt_scanning_webhook_secret"` // the same as at the provider; empty turns off receipt scanning
-	WebClient                    WebClientConfig `mapstructure:"web_client"`
-	Server                       ServerConfig    `mapstructure:"server"`
-	Database                     DatabaseConfig  `mapstructure:"database"`
-	Redis                        RedisConfig     `mapstructure:"redis"`
-	Session                      SessionConfig   `mapstructure:"session"`
-	CORS                         CorsConfig      `mapstructure:"cors"`
-	Seed                         SeedConfig      `mapstructure:"seed"`
-	Mailer                       MailerConfig    `mapstructure:"mailer"`
-	Scheduler                    SchedulerConfig `mapstructure:"scheduler"`
-	Otel                         OtelConfig      `mapstructure:"otel"`
-	Queue                        QueueConfig     `mapstructure:"queue"`
+	Release                        bool            `mapstructure:"release"`
+	FinanceAPIBaseURL              string          `mapstructure:"finance_api_base_url"`
+	EncryptionKey                  string          `mapstructure:"encryption_key"`                    // base64 of 32 bytes; empty turns off features that store secrets
+	ReceiptScanningWebhookSecret   string          `mapstructure:"receipt_scanning_webhook_secret"`   // the same as at the provider; empty turns off receipt scanning
+	VehicleValuationsWebhookSecret string          `mapstructure:"vehicle_valuations_webhook_secret"` // the same as at the provider; empty turns off vehicle valuations
+	WebClient                      WebClientConfig `mapstructure:"web_client"`
+	Server                         ServerConfig    `mapstructure:"server"`
+	Database                       DatabaseConfig  `mapstructure:"database"`
+	Redis                          RedisConfig     `mapstructure:"redis"`
+	Session                        SessionConfig   `mapstructure:"session"`
+	CORS                           CorsConfig      `mapstructure:"cors"`
+	Seed                           SeedConfig      `mapstructure:"seed"`
+	Mailer                         MailerConfig    `mapstructure:"mailer"`
+	Scheduler                      SchedulerConfig `mapstructure:"scheduler"`
+	Otel                           OtelConfig      `mapstructure:"otel"`
+	Queue                          QueueConfig     `mapstructure:"queue"`
 }
 
 type WebClientConfig struct {

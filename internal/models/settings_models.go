@@ -1,21 +1,31 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"github.com/shopspring/decimal"
+)
 
 type ReceiptScanningProvider string
 
 const ReceiptScanningProviderInvoicr ReceiptScanningProvider = "invoicr"
 
+type VehicleValuationProvider string
+
+const VehicleValuationProviderCarPriceEstimator VehicleValuationProvider = "car-price-estimator"
+
 type SettingsGeneral struct {
-	ID                         int64                   `gorm:"primaryKey" json:"id"`
-	SupportEmail               *string                 `gorm:"column:support_email" json:"support_email"`
-	DefaultLocale              string                  `gorm:"column:default_locale" json:"default_locale"`
-	DefaultTZ                  string                  `gorm:"column:default_timezone" json:"default_timezone"`
-	MaxUserAccounts            int                     `gorm:"column:max_accounts_per_user" json:"max_user_accounts"`
-	ReceiptScanningProvider    ReceiptScanningProvider `gorm:"column:receipt_scanning_provider" json:"receipt_scanning_provider"`
-	ReceiptScanningProviderURL *string                 `gorm:"column:receipt_scanning_provider_url" json:"receipt_scanning_provider_url"`
-	CreatedAt                  time.Time               `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt                  time.Time               `gorm:"column:updated_at" json:"updated_at"`
+	ID                          int64                    `gorm:"primaryKey" json:"id"`
+	SupportEmail                *string                  `gorm:"column:support_email" json:"support_email"`
+	DefaultLocale               string                   `gorm:"column:default_locale" json:"default_locale"`
+	DefaultTZ                   string                   `gorm:"column:default_timezone" json:"default_timezone"`
+	MaxUserAccounts             int                      `gorm:"column:max_accounts_per_user" json:"max_user_accounts"`
+	ReceiptScanningProvider     ReceiptScanningProvider  `gorm:"column:receipt_scanning_provider" json:"receipt_scanning_provider"`
+	ReceiptScanningProviderURL  *string                  `gorm:"column:receipt_scanning_provider_url" json:"receipt_scanning_provider_url"`
+	VehicleValuationProvider    VehicleValuationProvider `gorm:"column:vehicle_valuation_provider" json:"vehicle_valuation_provider"`
+	VehicleValuationProviderURL *string                  `gorm:"column:vehicle_valuation_provider_url" json:"vehicle_valuation_provider_url"`
+	CreatedAt                   time.Time                `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt                   time.Time                `gorm:"column:updated_at" json:"updated_at"`
 }
 
 func (SettingsGeneral) TableName() string {
@@ -23,20 +33,23 @@ func (SettingsGeneral) TableName() string {
 }
 
 type SettingsUser struct {
-	UserID                int64     `gorm:"column:user_id;primaryKey" json:"id"`
-	Theme                 string    `gorm:"column:theme" json:"theme"`
-	Accent                *string   `gorm:"column:accent" json:"accent"`
-	Language              string    `gorm:"column:language" json:"language"`
-	Timezone              string    `gorm:"column:timezone" json:"timezone"`
-	DefaultCurrency       string    `gorm:"column:default_currency" json:"default_currency"`
-	DefaultSheetSeparator string    `gorm:"column:default_sheet_separator" json:"default_sheet_separator"`
-	ReceiptScanEnabled    bool      `gorm:"column:receipt_scan_enabled" json:"receipt_scan_enabled"`
-	ReceiptScanAPIKey     *string   `gorm:"column:receipt_scan_api_key" json:"-"` // encrypted
-	ReceiptScanAccountID  *int64    `gorm:"column:receipt_scan_account_id" json:"-"`
-	ReceiptScanAutoConf   bool      `gorm:"column:receipt_scan_auto_confirm" json:"-"`
-	ReceiptScanRetention  int       `gorm:"column:receipt_scan_retention_days;default:14" json:"-"` // 0 keeps the photos
-	CreatedAt             time.Time `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt             time.Time `gorm:"column:updated_at" json:"updated_at"`
+	UserID                       int64           `gorm:"column:user_id;primaryKey" json:"id"`
+	Theme                        string          `gorm:"column:theme" json:"theme"`
+	Accent                       *string         `gorm:"column:accent" json:"accent"`
+	Language                     string          `gorm:"column:language" json:"language"`
+	Timezone                     string          `gorm:"column:timezone" json:"timezone"`
+	DefaultCurrency              string          `gorm:"column:default_currency" json:"default_currency"`
+	DefaultSheetSeparator        string          `gorm:"column:default_sheet_separator" json:"default_sheet_separator"`
+	ReceiptScanEnabled           bool            `gorm:"column:receipt_scan_enabled" json:"receipt_scan_enabled"`
+	ReceiptScanAPIKey            *string         `gorm:"column:receipt_scan_api_key" json:"-"` // encrypted
+	ReceiptScanAccountID         *int64          `gorm:"column:receipt_scan_account_id" json:"-"`
+	ReceiptScanAutoConf          bool            `gorm:"column:receipt_scan_auto_confirm" json:"-"`
+	ReceiptScanRetention         int             `gorm:"column:receipt_scan_retention_days;default:14" json:"-"` // 0 keeps the photos
+	VehicleValuationEnabled      bool            `gorm:"column:vehicle_valuation_enabled" json:"-"`
+	VehicleValuationAPIKey       *string         `gorm:"column:vehicle_valuation_api_key" json:"-"` // encrypted
+	VehicleValuationDeductionPct decimal.Decimal `gorm:"column:vehicle_valuation_deduction_pct;default:5" json:"-"`
+	CreatedAt                    time.Time       `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt                    time.Time       `gorm:"column:updated_at" json:"updated_at"`
 }
 
 func (SettingsUser) TableName() string {
@@ -95,6 +108,29 @@ type ReceiptScanProviderReq struct {
 }
 
 type ReceiptScanTestReq struct {
+	APIKey *string `json:"api_key" validate:"omitempty,max=500"` // nil tests the saved key
+}
+
+type VehicleValuationSettings struct {
+	Available    bool            `json:"available"` // the server has an encryption key and a webhook secret
+	URLSet       bool            `json:"url_set"`
+	Enabled      bool            `json:"enabled"`
+	HasAPIKey    bool            `json:"has_api_key"`
+	DeductionPct decimal.Decimal `json:"deduction_pct"`
+}
+
+type VehicleValuationSettingsReq struct {
+	Enabled      bool             `json:"enabled"`
+	APIKey       *string          `json:"api_key" validate:"omitempty,max=500"` // nil keeps the saved key, an empty one removes it
+	DeductionPct *decimal.Decimal `json:"deduction_pct" validate:"required"`
+}
+
+type VehicleValuationProviderReq struct {
+	Provider VehicleValuationProvider `json:"provider" validate:"required,oneof=car-price-estimator"`
+	URL      string                   `json:"url" validate:"max=500"`
+}
+
+type VehicleValuationTestReq struct {
 	APIKey *string `json:"api_key" validate:"omitempty,max=500"` // nil tests the saved key
 }
 
