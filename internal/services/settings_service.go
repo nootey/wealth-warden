@@ -386,7 +386,7 @@ func (s *SettingsService) FetchReceiptScanSettings(ctx context.Context, userID i
 		return nil, err
 	}
 	return &models.ReceiptScanSettings{
-		Available:     s.cfg.EncryptionKey != "",
+		Available:     s.cfg.EncryptionKey != "" && s.cfg.ReceiptScanningWebhookSecret != "",
 		URLSet:        general.ReceiptScanningProviderURL != nil,
 		Enabled:       settings.ReceiptScanEnabled,
 		HasAPIKey:     settings.ReceiptScanAPIKey != nil,

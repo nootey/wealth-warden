@@ -78,6 +78,17 @@ func TestLoadConfig_ReleaseAcceptsRedisPassword(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestLoadConfig_ChecksWebhookSecret(t *testing.T) {
+	t.Setenv("RECEIPT_SCANNING_WEBHOOK_SECRET", "whsec_c2hvcnQ=")
+	_, err := config.LoadConfig()
+	require.ErrorContains(t, err, "receipt_scanning_webhook_secret")
+
+	t.Setenv("RECEIPT_SCANNING_WEBHOOK_SECRET", "whsec_a2tra2tra2tra2tra2tra2tra2tra2tr")
+	cfg, err := config.LoadConfig()
+	require.NoError(t, err)
+	assert.NotEmpty(t, cfg.ReceiptScanningWebhookSecret)
+}
+
 func TestLoadConfig_RejectsShortEncryptionKey(t *testing.T) {
 	t.Setenv("ENCRYPTION_KEY", "c2hvcnQ=")
 

@@ -120,9 +120,23 @@ Start the stack with `make docker-up`, as above.
 Receipt scanning is optional. It needs a provider, a separate service that reads the photos. The only supported provider is [invoicr](https://github.com/xBlaz3kx/invoicr).
 
 1. Set `ENCRYPTION_KEY` in `.env`. Create it with `openssl rand -base64 32`. It encrypts the API keys that users save. If you change it, users must enter their keys again.
-2. Restart the stack.
-3. Open Backoffice > Features as an admin. Under **Service settings**, pick invoicr as the provider and save its URL. Then turn **Receipt scanning** on for all or chosen users. If invoicr runs on the same host, use `http://host.docker.internal:8080`.
-4. Each user opens Settings > Receipt scanning, enters an API key with the `extract` permission and turns scanning on.
+2. Set `RECEIPT_SCANNING_WEBHOOK_SECRET` in `.env`. Create it with `echo "whsec_$(openssl rand -base64 32)"`. Restart the stack.
+3. In invoicr, add the channel below to `channels.yaml` and give its container the same secret. Restart invoicr.
+4. Open Backoffice > Features as an admin. Under **Service settings**, pick invoicr as the provider and save its URL. Then turn **Receipt scanning** on for all or chosen users. If invoicr runs on the same host, use `http://host.docker.internal:8080`.
+5. Each user opens Settings > Receipt scanning, enters an API key with the `extract` permission and turns scanning on. **Test connection** checks the URL, the key and the channel.
+
+```yaml
+channels:
+  - id: ww                 # the app asks for this id
+    type: webhook
+    webhook:
+      url: https://<your domain>/api/receipt-scans/webhook
+      secret_env: RECEIPT_SCANNING_WEBHOOK_SECRET
+```
+
+invoicr sends the result to this URL when a receipt is read. It must reach the client container, so without a domain use an address that the invoicr container can open.
+`channels test ww` in the invoicr container sends an invented result. HTTP 503 means that the URL and the secret are right, because no scan has that job. HTTP 401 means that the secrets are different or that a clock is wrong.
+If a webhook is lost, the app looks for the result 15 minutes after it sent the photo.
 
 On Linux, a container cannot reach a port that is published on `127.0.0.1`. Publish the invoicr port on an address that the API container can reach, such as the Docker bridge (`172.17.0.1`), and keep it closed to the internet.
 

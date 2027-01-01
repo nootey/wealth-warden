@@ -3,6 +3,8 @@ package config
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"wealth-warden/pkg/invoicr"
 
 	"github.com/go-playground/validator/v10"
 )
@@ -21,6 +23,12 @@ func ValidateConfig(cfg *Config) error {
 	if cfg.EncryptionKey != "" {
 		if key, err := base64.StdEncoding.DecodeString(cfg.EncryptionKey); err != nil || len(key) != 32 {
 			return errors.New("encryption_key must be 32 bytes in base64 (openssl rand -base64 32)")
+		}
+	}
+
+	if cfg.ReceiptScanningWebhookSecret != "" {
+		if _, err := invoicr.ParseWebhookSecret(cfg.ReceiptScanningWebhookSecret); err != nil {
+			return fmt.Errorf("receipt_scanning_webhook_secret: %w", err)
 		}
 	}
 

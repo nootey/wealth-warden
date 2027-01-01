@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	"wealth-warden/internal/jobqueue"
 	"wealth-warden/internal/jobs"
 	"wealth-warden/internal/models"
+	"wealth-warden/internal/repositories"
 	"wealth-warden/internal/services"
 	"wealth-warden/internal/tests"
 	"wealth-warden/pkg/utils"
@@ -57,6 +59,7 @@ func (s *ReceiptScanServiceTestSuite) SetupTest() {
 	s.T().Chdir(s.T().TempDir())
 
 	s.TC.App.Config.EncryptionKey = base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32)))
+	s.TC.App.Config.ReceiptScanningWebhookSecret = tests.FakeWebhookSecret
 	s.invoicr = tests.NewFakeInvoicr()
 	s.T().Cleanup(s.invoicr.Close)
 
@@ -349,9 +352,10 @@ func (s *ReceiptScanServiceTestSuite) TestScanWaitsWithTheReadFields() {
 	scan := s.start()
 	s.Equal(models.ReceiptScanQueued, scan.Status)
 
-	s.Equal(time.Second, s.step(scan))
+	s.Equal(15*time.Minute, s.step(scan))
 	s.Equal(models.ReceiptScanProcessing, s.scan(scan.ID).Status)
-	s.Equal(time.Second, s.step(scan), "not finished yet")
+	s.Equal(15*time.Minute, s.step(scan), "not finished yet")
+	s.JSONEq(`[{"id":"ww"}]`, s.invoicr.Channels)
 	s.Zero(s.step(scan))
 
 	scan = s.scan(scan.ID)
@@ -414,6 +418,90 @@ func (s *ReceiptScanServiceTestSuite) TestScanFailsAfterTheTimeLimit() {
 	s.Equal(models.ReceiptScanFailed, scan.Status)
 	s.Contains(*scan.Error, "30 minutes")
 	s.Len(s.invoicr.Deleted, 1)
+
+	s.invoicr.Pending = 0
+	late := s.start()
+	s.step(late)
+	s.Require().NoError(s.TC.DB.Exec(`UPDATE receipt_scans SET started_at = NOW() - INTERVAL '31 minutes' WHERE id = ?`, late.ID).Error)
+	s.Zero(s.step(late))
+	s.Equal(models.ReceiptScanWaiting, s.scan(late.ID).Status, "a finished result still counts")
+}
+
+type recordingDispatcher struct {
+	jobs []jobqueue.Job
+	err  error
+}
+
+func (d *recordingDispatcher) Dispatch(_ context.Context, job jobqueue.Job) error {
+	if d.err != nil {
+		return d.err
+	}
+	d.jobs = append(d.jobs, job)
+	return nil
+}
+
+func (s *ReceiptScanServiceTestSuite) serviceWith(dispatcher jobqueue.Dispatcher) *services.ReceiptScanService {
+	db, app := s.TC.DB, s.TC.App
+	return services.NewReceiptScanService(app.Config, zap.NewNop(),
+		repositories.NewReceiptScanRepository(db), repositories.NewSettingsRepository(db), repositories.NewAccountRepository(db),
+		repositories.NewBalanceRepository(db), repositories.NewTransactionRepository(db), repositories.NewRulesRepository(db),
+		app.TransactionService, dispatcher, app.Hub)
+}
+
+func (s *ReceiptScanServiceTestSuite) TestWebhook() {
+	dispatcher := &recordingDispatcher{}
+	svc := s.serviceWith(dispatcher)
+	send := func(secret, jobID string, sent time.Time) int {
+		header, body := tests.SignedWebhook(secret, jobID, sent)
+		err := svc.HandleReceiptScanWebhook(s.Ctx, header, body)
+		if err == nil {
+			return http.StatusNoContent
+		}
+		status, _ := apperr.Resolve(err)
+		return status
+	}
+	now := time.Now()
+	scan := s.start()
+	s.step(scan)
+	jobID := *s.scan(scan.ID).ProviderJobID
+
+	s.Equal(http.StatusUnauthorized, send("whsec_"+strings.Repeat("b3Ro", 10), jobID, now), "another secret")
+	s.Equal(http.StatusUnauthorized, send(tests.FakeWebhookSecret, jobID, now.Add(-10*time.Minute)), "a replay")
+	header, _ := tests.SignedWebhook(tests.FakeWebhookSecret, jobID, now)
+	s.Require().Error(svc.HandleReceiptScanWebhook(s.Ctx, header, []byte(`{"job_id":"other"}`)), "a changed body")
+	s.Equal(http.StatusServiceUnavailable, send(tests.FakeWebhookSecret, "unknown", now), "invoicr must send again")
+	s.Equal(http.StatusBadRequest, send(tests.FakeWebhookSecret, "", now), "no job id")
+	dispatcher.err = errors.New("queue down")
+	s.Equal(http.StatusServiceUnavailable, send(tests.FakeWebhookSecret, jobID, now))
+	dispatcher.err = nil
+	s.Empty(dispatcher.jobs)
+
+	s.Equal(http.StatusNoContent, send(tests.FakeWebhookSecret, jobID, now))
+	s.Equal([]jobqueue.Job{jobqueue.ReceiptScanArgs{ScanID: scan.ID, UserID: scanUserID, Attempt: scan.IdempotencyKey}}, dispatcher.jobs)
+
+	s.step(scan)
+	s.Equal(http.StatusNoContent, send(tests.FakeWebhookSecret, jobID, now), "a repeated webhook")
+	s.Len(dispatcher.jobs, 1)
+
+	s.TC.App.Config.ReceiptScanningWebhookSecret = ""
+	s.Equal(http.StatusConflict, send("", jobID, now), "no secret never means no check")
+	_, err := svc.StartReceiptScan(s.Ctx, scanUserID, jpegPhoto)
+	s.Require().ErrorIs(err, services.ErrReceiptScanNoSecret)
+}
+
+func (s *ReceiptScanServiceTestSuite) TestWebhookAndFallbackGiveOneTransaction() {
+	s.rememberShop()
+	before := s.expenses()
+	scan := s.start()
+	s.step(scan)
+	for _, err := range s.RunConcurrently(4, func(int) error {
+		_, err := s.TC.App.ReceiptScanService.ProcessReceiptScan(s.Ctx, scanUserID, scan.ID, scan.IdempotencyKey)
+		return err
+	}) {
+		s.Require().NoError(err)
+	}
+	s.Equal(models.ReceiptScanConfirmed, s.scan(scan.ID).Status)
+	s.Equal(before+1, s.expenses())
 }
 
 func (s *ReceiptScanServiceTestSuite) TestInvoicrErrors() {
@@ -600,10 +688,12 @@ func (s *ReceiptScanServiceTestSuite) TestCopiesOfOneReceiptCannotBothPass() {
 }
 
 func (s *ReceiptScanServiceTestSuite) TestRejectAndRetry() {
-	svc := s.TC.App.ReceiptScanService
+	dispatcher := &recordingDispatcher{}
+	svc := s.serviceWith(dispatcher)
 	scan := s.start()
 	s.step(scan)
 	s.Require().NoError(svc.RejectReceiptScan(s.Ctx, scanUserID, scan.ID))
+	s.Len(dispatcher.jobs, 1, "the job in invoicr is removed now")
 	s.Zero(s.step(scan), "the job stops")
 	s.Len(s.invoicr.Deleted, 1)
 
@@ -714,10 +804,14 @@ func (s *ReceiptScanServiceTestSuite) TestConnection() {
 	err := settings.TestReceiptScanConnection(s.Ctx, scanUserID, models.ReceiptScanTestReq{APIKey: new("wrong")})
 	s.Require().ErrorContains(err, "does not accept the API key")
 
+	s.invoicr.NoChannel = true
+	s.Require().ErrorContains(settings.TestReceiptScanConnection(s.Ctx, scanUserID, models.ReceiptScanTestReq{}), "channels.yaml")
+	s.invoicr.NoChannel = false
+
 	s.Require().NoError(settings.UpdateReceiptScanProvider(s.Ctx, scanUserID, models.ReceiptScanProviderReq{Provider: models.ReceiptScanningProviderInvoicr}))
 	s.Require().ErrorIs(settings.TestReceiptScanConnection(s.Ctx, scanUserID, models.ReceiptScanTestReq{}), services.ErrReceiptScanNotSetUp)
 
-	redirect := httptest.NewServer(http.RedirectHandler(s.invoicr.URL+"/v1/jobs/connection-test", http.StatusFound))
+	redirect := httptest.NewServer(http.RedirectHandler(s.invoicr.URL+"/v1/channels", http.StatusFound))
 	defer redirect.Close()
 	s.Require().NoError(settings.UpdateReceiptScanProvider(s.Ctx, scanUserID, models.ReceiptScanProviderReq{Provider: models.ReceiptScanningProviderInvoicr, URL: redirect.URL}))
 	s.Require().Error(settings.TestReceiptScanConnection(s.Ctx, scanUserID, models.ReceiptScanTestReq{}))
@@ -727,7 +821,7 @@ func (s *ReceiptScanServiceTestSuite) TestConnection() {
 	}
 }
 
-// The real queue: the job snoozes until the result is ready, and the metrics do not call that a failure.
+// The real queue: the job snoozes until the webhook, and the metrics do not call that a failure.
 func (s *ReceiptScanServiceTestSuite) TestScanRunsThroughRiver() {
 	reader := sdkmetric.NewManualReader()
 	previous := otel.GetMeterProvider()
@@ -746,7 +840,6 @@ func (s *ReceiptScanServiceTestSuite) TestScanRunsThroughRiver() {
 	events, unsubscribe := client.Subscribe(river.EventKindJobCompleted, river.EventKindJobSnoozed, river.EventKindJobFailed)
 	defer unsubscribe()
 
-	s.invoicr.Pending = 2
 	scan := s.start()
 	s.Require().NoError(dispatcher.Dispatch(s.Ctx, jobqueue.ReceiptScanArgs{ScanID: scan.ID, UserID: scanUserID, Attempt: scan.IdempotencyKey}))
 	s.Require().NoError(client.Start(s.Ctx))
@@ -762,6 +855,10 @@ func (s *ReceiptScanServiceTestSuite) TestScanRunsThroughRiver() {
 		case event := <-events:
 			s.Require().NotEqual(river.EventKindJobFailed, event.Kind)
 			done = event.Kind == river.EventKindJobCompleted
+			if event.Kind == river.EventKindJobSnoozed {
+				header, body := tests.SignedWebhook(tests.FakeWebhookSecret, *s.scan(scan.ID).ProviderJobID, time.Now())
+				s.Require().NoError(s.serviceWith(dispatcher).HandleReceiptScanWebhook(s.Ctx, header, body))
+			}
 		case <-timeout:
 			s.FailNow("the scan job did not complete")
 		}
@@ -783,7 +880,7 @@ func (s *ReceiptScanServiceTestSuite) TestScanRunsThroughRiver() {
 			}
 		}
 	}
-	s.Equal(map[string]int64{"snoozed": 3, "success": 1}, statuses)
+	s.Equal(map[string]int64{"snoozed": 1, "success": 1}, statuses)
 }
 
 func (s *ReceiptScanServiceTestSuite) TestFetchReceiptScansPaginated_CursorWalk() {
