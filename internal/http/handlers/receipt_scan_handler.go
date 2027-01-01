@@ -12,6 +12,7 @@ import (
 	"wealth-warden/pkg/invoicr"
 	"wealth-warden/pkg/utils"
 	"wealth-warden/pkg/validators"
+	"wealth-warden/pkg/webhook"
 
 	"github.com/gin-gonic/gin"
 )
@@ -141,7 +142,7 @@ func (h *ReceiptScanHandler) StartReceiptScan(c *gin.Context) {
 }
 
 func (h *ReceiptScanHandler) ReceiveWebhook(c *gin.Context) {
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, invoicr.MaxWebhookBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, webhook.MaxBytes))
 	if err != nil {
 		_ = c.Error(apperr.Wrap(apperr.Invalid, "The webhook could not be read", err))
 		return

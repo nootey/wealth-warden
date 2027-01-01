@@ -20,6 +20,9 @@ import (
 )
 
 const (
+	// WebhookChannel is the id of the channel in invoicr's channels.yaml.
+	WebhookChannel = "ww"
+
 	StatusOK     = "ok"
 	StatusFailed = "failed"
 

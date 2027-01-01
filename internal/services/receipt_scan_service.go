@@ -20,6 +20,7 @@ import (
 	"wealth-warden/internal/ws"
 	"wealth-warden/pkg/invoicr"
 	"wealth-warden/pkg/utils"
+	"wealth-warden/pkg/webhook"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -280,9 +281,9 @@ func (s *ReceiptScanService) HandleReceiptScanWebhook(ctx context.Context, heade
 	if s.cfg.ReceiptScanningWebhookSecret == "" {
 		return ErrReceiptScanNoSecret
 	}
-	jobID, err := invoicr.ReadWebhook(s.cfg.ReceiptScanningWebhookSecret, header, body)
+	jobID, err := webhook.ReadJobID(s.cfg.ReceiptScanningWebhookSecret, header, body)
 	if err != nil {
-		if errors.Is(err, invoicr.ErrBadSignature) {
+		if errors.Is(err, webhook.ErrBadSignature) {
 			return apperr.Wrap(apperr.Unauthorized, "The signature is not valid", err)
 		}
 		return apperr.Wrap(apperr.Invalid, "The webhook is not valid", err)

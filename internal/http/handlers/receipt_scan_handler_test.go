@@ -14,6 +14,7 @@ import (
 	"wealth-warden/mocks"
 	"wealth-warden/pkg/invoicr"
 	"wealth-warden/pkg/validators"
+	"wealth-warden/pkg/webhook"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/mock"
@@ -95,7 +96,7 @@ func (suite *ReceiptScanHandlerTestSuite) TestReceiveWebhook() {
 
 	suite.Equal(http.StatusNoContent, send("known"))
 	suite.Equal(http.StatusServiceUnavailable, send("unknown"))
-	suite.Equal(http.StatusBadRequest, send(strings.Repeat("x", invoicr.MaxWebhookBytes+1)))
+	suite.Equal(http.StatusBadRequest, send(strings.Repeat("x", webhook.MaxBytes+1)))
 }
 
 func (suite *ReceiptScanHandlerTestSuite) TestPhotoIsNotCachedOrSniffed() {
