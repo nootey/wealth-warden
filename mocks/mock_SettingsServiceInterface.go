@@ -369,6 +369,74 @@ func (_c *MockSettingsServiceInterface_FetchUserSettings_Call) RunAndReturn(run 
 	return _c
 }
 
+// FetchVehicleValuationSettings provides a mock function for the type MockSettingsServiceInterface
+func (_mock *MockSettingsServiceInterface) FetchVehicleValuationSettings(ctx context.Context, userID int64) (*models.VehicleValuationSettings, error) {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FetchVehicleValuationSettings")
+	}
+
+	var r0 *models.VehicleValuationSettings
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64) (*models.VehicleValuationSettings, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64) *models.VehicleValuationSettings); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.VehicleValuationSettings)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockSettingsServiceInterface_FetchVehicleValuationSettings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FetchVehicleValuationSettings'
+type MockSettingsServiceInterface_FetchVehicleValuationSettings_Call struct {
+	*mock.Call
+}
+
+// FetchVehicleValuationSettings is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+func (_e *MockSettingsServiceInterface_Expecter) FetchVehicleValuationSettings(ctx any, userID any) *MockSettingsServiceInterface_FetchVehicleValuationSettings_Call {
+	return &MockSettingsServiceInterface_FetchVehicleValuationSettings_Call{Call: _e.mock.On("FetchVehicleValuationSettings", ctx, userID)}
+}
+
+func (_c *MockSettingsServiceInterface_FetchVehicleValuationSettings_Call) Run(run func(ctx context.Context, userID int64)) *MockSettingsServiceInterface_FetchVehicleValuationSettings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_FetchVehicleValuationSettings_Call) Return(vehicleValuationSettings *models.VehicleValuationSettings, err error) *MockSettingsServiceInterface_FetchVehicleValuationSettings_Call {
+	_c.Call.Return(vehicleValuationSettings, err)
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_FetchVehicleValuationSettings_Call) RunAndReturn(run func(ctx context.Context, userID int64) (*models.VehicleValuationSettings, error)) *MockSettingsServiceInterface_FetchVehicleValuationSettings_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // TestReceiptScanConnection provides a mock function for the type MockSettingsServiceInterface
 func (_mock *MockSettingsServiceInterface) TestReceiptScanConnection(ctx context.Context, userID int64, req models.ReceiptScanTestReq) error {
 	ret := _mock.Called(ctx, userID, req)
@@ -428,6 +496,69 @@ func (_c *MockSettingsServiceInterface_TestReceiptScanConnection_Call) Return(er
 }
 
 func (_c *MockSettingsServiceInterface_TestReceiptScanConnection_Call) RunAndReturn(run func(ctx context.Context, userID int64, req models.ReceiptScanTestReq) error) *MockSettingsServiceInterface_TestReceiptScanConnection_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TestVehicleValuationConnection provides a mock function for the type MockSettingsServiceInterface
+func (_mock *MockSettingsServiceInterface) TestVehicleValuationConnection(ctx context.Context, userID int64, req models.VehicleValuationTestReq) error {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TestVehicleValuationConnection")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, models.VehicleValuationTestReq) error); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockSettingsServiceInterface_TestVehicleValuationConnection_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TestVehicleValuationConnection'
+type MockSettingsServiceInterface_TestVehicleValuationConnection_Call struct {
+	*mock.Call
+}
+
+// TestVehicleValuationConnection is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - req models.VehicleValuationTestReq
+func (_e *MockSettingsServiceInterface_Expecter) TestVehicleValuationConnection(ctx any, userID any, req any) *MockSettingsServiceInterface_TestVehicleValuationConnection_Call {
+	return &MockSettingsServiceInterface_TestVehicleValuationConnection_Call{Call: _e.mock.On("TestVehicleValuationConnection", ctx, userID, req)}
+}
+
+func (_c *MockSettingsServiceInterface_TestVehicleValuationConnection_Call) Run(run func(ctx context.Context, userID int64, req models.VehicleValuationTestReq)) *MockSettingsServiceInterface_TestVehicleValuationConnection_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 models.VehicleValuationTestReq
+		if args[2] != nil {
+			arg2 = args[2].(models.VehicleValuationTestReq)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_TestVehicleValuationConnection_Call) Return(err error) *MockSettingsServiceInterface_TestVehicleValuationConnection_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_TestVehicleValuationConnection_Call) RunAndReturn(run func(ctx context.Context, userID int64, req models.VehicleValuationTestReq) error) *MockSettingsServiceInterface_TestVehicleValuationConnection_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -743,6 +874,132 @@ func (_c *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call) Return(er
 }
 
 func (_c *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call) RunAndReturn(run func(ctx context.Context, userID int64, req models.ReceiptScanSettingsReq) error) *MockSettingsServiceInterface_UpdateReceiptScanSettings_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateVehicleValuationProvider provides a mock function for the type MockSettingsServiceInterface
+func (_mock *MockSettingsServiceInterface) UpdateVehicleValuationProvider(ctx context.Context, userID int64, req models.VehicleValuationProviderReq) error {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateVehicleValuationProvider")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, models.VehicleValuationProviderReq) error); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateVehicleValuationProvider'
+type MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call struct {
+	*mock.Call
+}
+
+// UpdateVehicleValuationProvider is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - req models.VehicleValuationProviderReq
+func (_e *MockSettingsServiceInterface_Expecter) UpdateVehicleValuationProvider(ctx any, userID any, req any) *MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call {
+	return &MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call{Call: _e.mock.On("UpdateVehicleValuationProvider", ctx, userID, req)}
+}
+
+func (_c *MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call) Run(run func(ctx context.Context, userID int64, req models.VehicleValuationProviderReq)) *MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 models.VehicleValuationProviderReq
+		if args[2] != nil {
+			arg2 = args[2].(models.VehicleValuationProviderReq)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call) Return(err error) *MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call) RunAndReturn(run func(ctx context.Context, userID int64, req models.VehicleValuationProviderReq) error) *MockSettingsServiceInterface_UpdateVehicleValuationProvider_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateVehicleValuationSettings provides a mock function for the type MockSettingsServiceInterface
+func (_mock *MockSettingsServiceInterface) UpdateVehicleValuationSettings(ctx context.Context, userID int64, req models.VehicleValuationSettingsReq) error {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateVehicleValuationSettings")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, models.VehicleValuationSettingsReq) error); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateVehicleValuationSettings'
+type MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call struct {
+	*mock.Call
+}
+
+// UpdateVehicleValuationSettings is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - req models.VehicleValuationSettingsReq
+func (_e *MockSettingsServiceInterface_Expecter) UpdateVehicleValuationSettings(ctx any, userID any, req any) *MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call {
+	return &MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call{Call: _e.mock.On("UpdateVehicleValuationSettings", ctx, userID, req)}
+}
+
+func (_c *MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call) Run(run func(ctx context.Context, userID int64, req models.VehicleValuationSettingsReq)) *MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 models.VehicleValuationSettingsReq
+		if args[2] != nil {
+			arg2 = args[2].(models.VehicleValuationSettingsReq)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call) Return(err error) *MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call) RunAndReturn(run func(ctx context.Context, userID int64, req models.VehicleValuationSettingsReq) error) *MockSettingsServiceInterface_UpdateVehicleValuationSettings_Call {
 	_c.Call.Return(run)
 	return _c
 }
