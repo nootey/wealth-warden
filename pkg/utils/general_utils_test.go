@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"wealth-warden/internal/apperr"
@@ -375,4 +376,31 @@ func TestNormalizeName(t *testing.T) {
 
 		assert.Equal(t, "a", result)
 	})
+}
+
+func TestEncryptString(t *testing.T) {
+	key := "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
+	first, err := utils.EncryptString(key, "secret", utils.ReceiptScanKeyPurpose(1))
+	require.NoError(t, err)
+	second, err := utils.EncryptString(key, "secret", utils.ReceiptScanKeyPurpose(1))
+	require.NoError(t, err)
+	assert.NotContains(t, first, "secret")
+	assert.NotEqual(t, first, second, "every encryption has its own nonce")
+
+	plain, err := utils.DecryptString(key, first, utils.ReceiptScanKeyPurpose(1))
+	require.NoError(t, err)
+	assert.Equal(t, "secret", plain)
+
+	_, err = utils.DecryptString(key, first, utils.ReceiptScanKeyPurpose(2))
+	require.Error(t, err, "the key of one user must not work for another")
+	_, err = utils.EncryptString("c2hvcnQ=", "secret", "")
+	require.Error(t, err)
+}
+
+func TestReceiptDescription(t *testing.T) {
+	assert.Equal(t, "dm - Milk", utils.ReceiptDescription(" dm ", "Milk"))
+	assert.Equal(t, "dm", utils.ReceiptDescription("dm", " "))
+	assert.Equal(t, "Milk", utils.ReceiptDescription("", "Milk"))
+	assert.Empty(t, utils.ReceiptDescription("", ""))
+	assert.Equal(t, strings.Repeat("č", utils.MaxReceiptTextLength), utils.ReceiptDescription(strings.Repeat("č", 300), ""))
 }

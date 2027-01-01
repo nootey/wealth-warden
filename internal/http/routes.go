@@ -5,6 +5,7 @@ import (
 	"wealth-warden/internal/bootstrap"
 	httpHandlers "wealth-warden/internal/http/handlers"
 	"wealth-warden/internal/middleware"
+	"wealth-warden/internal/models"
 	"wealth-warden/pkg/validators"
 
 	"github.com/gin-gonic/gin"
@@ -54,6 +55,7 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 	savingsHandler := httpHandlers.NewSavingsHandler(r.Container.SavingsService, validator)
 	notificationHandler := httpHandlers.NewNotificationHandler(r.Container.NotificationService)
 	websocketHandler := httpHandlers.NewWebsocketHandler(r.Container.Hub, r.Container.Config)
+	receiptScanHandler := httpHandlers.NewReceiptScanHandler(r.Container.ReceiptScanService, validator)
 	sessionsHandler := httpHandlers.NewSessionsHandler(r.Container.SessionsService)
 
 	// Register routes
@@ -90,6 +92,9 @@ func (r *RouteInitializerHTTP) initV1Routes(_v1 *gin.RouterGroup, wm *middleware
 	notesHandler.Routes(protected.Group("/notes"))
 	rulesHandler.Routes(protected.Group("/rules"))
 	roleHandler.Routes(protected.Group("/users/roles"))
+	receiptScanHandler.Routes(protected.Group("/receipt-scans",
+		middleware.RequireFeature(r.Container.FeatureFlagService, models.FeatureReceiptScanning),
+	))
 	settingsHandler.Routes(protected.Group("/settings"))
 	savingsHandler.Routes(protected.Group("/savings"))
 	notificationHandler.Routes(protected.Group("/notifications"))

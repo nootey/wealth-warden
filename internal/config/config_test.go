@@ -77,3 +77,11 @@ func TestLoadConfig_ReleaseAcceptsRedisPassword(t *testing.T) {
 
 	assert.NoError(t, err)
 }
+
+func TestLoadConfig_RejectsShortEncryptionKey(t *testing.T) {
+	t.Setenv("ENCRYPTION_KEY", "c2hvcnQ=")
+
+	_, err := config.LoadConfig()
+
+	assert.Error(t, err)
+}

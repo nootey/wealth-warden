@@ -217,3 +217,16 @@ func (ApplyRulesArgs) InsertOpts() river.InsertOpts {
 		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: InFlightStates},
 	}
 }
+
+// Attempt is the scan's idempotency key. A job of an earlier attempt finds another key and stops.
+type ReceiptScanArgs struct {
+	ScanID  int64
+	UserID  int64
+	Attempt string
+}
+
+func (ReceiptScanArgs) Kind() string { return TypeReceiptScan }
+
+type ReceiptCleanupArgs struct{}
+
+func (ReceiptCleanupArgs) Kind() string { return TypeReceiptCleanup }

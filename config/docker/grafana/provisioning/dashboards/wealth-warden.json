@@ -67,7 +67,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "(sum(rate(queue_job_runs_total{job=\"wealth-warden\", status=~\"failure|discarded\"}[5m])) or vector(0)) / (sum(rate(queue_job_runs_total{job=\"wealth-warden\"}[5m])) > 0)",
+                        "expr": "(sum(rate(queue_job_runs_total{job=\"wealth-warden\", status=~\"failure|discarded\"}[5m])) or vector(0)) / (sum(rate(queue_job_runs_total{job=\"wealth-warden\", status!=\"snoozed\"}[5m])) > 0)",
                         "legendFormat": "__auto",
                         "range": true
                       },

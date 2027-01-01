@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 import routes from "./routes";
 import { useAuthStore } from "../stores/auth_store.ts";
+import { useFeatureFlags } from "../../utils/use_feature_flags.ts";
 import { usePermissions } from "../../utils/use_permissions.ts";
 
 const router = createRouter({
@@ -11,6 +12,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuthStore();
   const { hasPermission } = usePermissions();
+  const { hasFeature } = useFeatureFlags();
 
   const requiresAuth = to.matched.some((r) => r.meta.requiresAuth);
   const guestOnly = to.matched.some((r) => r.meta.guestOnly);
@@ -61,7 +63,7 @@ router.beforeEach(async (to) => {
     return { name: "dashboard" };
   }
 
-  // Permission gates (only when authenticated)
+  // Permission and feature gates (only when authenticated)
   if (auth.isAuthenticated) {
     const has = (p: string | string[]) =>
       hasPermission ? hasPermission(p) : false;
@@ -69,7 +71,11 @@ router.beforeEach(async (to) => {
     const anyOk = permsAny.length === 0 || permsAny.some((p) => has(p));
     const allOk = permsAll.length === 0 || permsAll.every((p) => has(p));
 
-    if (!anyOk || !allOk) {
+    const featureOk = to.matched.every(
+      (r) => !r.meta.feature || hasFeature(r.meta.feature),
+    );
+
+    if (!anyOk || !allOk || !featureOk) {
       return { name: "dashboard" };
     }
   }

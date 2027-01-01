@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"time"
 	"wealth-warden/internal/config"
 	"wealth-warden/internal/jobqueue"
@@ -141,9 +142,13 @@ func (m *metricsMiddleware) Work(ctx context.Context, job *rivertype.JobRow, doI
 	duration := time.Since(start).Seconds()
 
 	var status string
+	var snooze *rivertype.JobSnoozeError
 	switch {
 	case err == nil:
 		status = "success"
+	// A snooze is returned as an error, but the job only waits.
+	case errors.As(err, &snooze):
+		status = "snoozed"
 	// River's own rule: an error on the last attempt discards the job instead of retrying it.
 	case job.Attempt >= job.MaxAttempts:
 		status = "discarded"

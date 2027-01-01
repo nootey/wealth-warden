@@ -3,6 +3,7 @@ package config
 type Config struct {
 	Release           bool            `mapstructure:"release"`
 	FinanceAPIBaseURL string          `mapstructure:"finance_api_base_url"`
+	EncryptionKey     string          `mapstructure:"encryption_key"` // base64 of 32 bytes; empty turns off features that store secrets
 	WebClient         WebClientConfig `mapstructure:"web_client"`
 	Server            ServerConfig    `mapstructure:"server"`
 	Database          DatabaseConfig  `mapstructure:"database"`

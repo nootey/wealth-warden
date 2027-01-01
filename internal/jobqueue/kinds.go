@@ -23,6 +23,8 @@ const (
 	TypeExport                 = "export"
 	TypeImportDelete           = "import_delete"
 	TypeApplyRules             = "apply_rules"
+	TypeReceiptScan            = "receipt_scan"
+	TypeReceiptCleanup         = "receipt_cleanup"
 )
 
 // Kinds a user may see and act on from their own settings pages.

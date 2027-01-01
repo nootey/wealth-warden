@@ -55,6 +55,10 @@ func ImportDir(userID int64) string {
 	return filepath.Join("storage", "imports", strconv.FormatInt(userID, 10))
 }
 
+func ReceiptScanDir(userID int64) string {
+	return filepath.Join("storage", "scans", strconv.FormatInt(userID, 10))
+}
+
 func ValidateImportIdentifier(id string) error {
 	if strings.ContainsAny(id, `/\`) {
 		return apperr.New(apperr.Validation, `The identifier cannot contain "/" or "\"`)
@@ -138,4 +142,20 @@ func DayDiff(a, b time.Time) int {
 		d = -d
 	}
 	return d
+}
+
+// MaxReceiptTextLength is the column size of a shop, an item name and a transaction description.
+const MaxReceiptTextLength = 255
+
+// ReceiptDescription is the description of the transaction, so rules match the same text in a scan
+// and in the ledger.
+func ReceiptDescription(shop, item string) string {
+	parts := make([]string, 0, 2)
+	for _, part := range []string{shop, item} {
+		if part = strings.TrimSpace(part); part != "" {
+			parts = append(parts, part)
+		}
+	}
+	runes := []rune(strings.Join(parts, " - "))
+	return string(runes[:min(len(runes), MaxReceiptTextLength)])
 }
