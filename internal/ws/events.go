@@ -3,12 +3,13 @@ package ws
 // Payloads carry identifiers only. Events are droppable, so a client must never
 // need one to reach correct state.
 const (
-	TypeReportCompleted     = "report.completed"
-	TypeReportFailed        = "report.failed"
-	TypeNotificationCreated = "notification.created"
-	TypeAssetPnLSynced      = "asset.pnl_synced"
-	TypeUserJobUpdated      = "user_job.updated"
-	TypeReceiptScanUpdated  = "receipt_scan.updated"
+	TypeReportCompleted         = "report.completed"
+	TypeReportFailed            = "report.failed"
+	TypeNotificationCreated     = "notification.created"
+	TypeAssetPnLSynced          = "asset.pnl_synced"
+	TypeUserJobUpdated          = "user_job.updated"
+	TypeReceiptScanUpdated      = "receipt_scan.updated"
+	TypeVehicleValuationUpdated = "vehicle_valuation.updated"
 )
 
 type Event struct {

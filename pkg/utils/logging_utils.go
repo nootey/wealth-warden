@@ -1,7 +1,9 @@
 package utils
 
 import (
+	"strconv"
 	"time"
+	"wealth-warden/internal/models"
 
 	"github.com/shopspring/decimal"
 )
@@ -66,4 +68,15 @@ func (c *Changes) HasChanges() bool {
 
 func (c *Changes) Stamp(index, value string) {
 	c.New[index] = value
+}
+
+func BalanceUpdateChanges(account *models.Account, change, endBalance decimal.Decimal) *Changes {
+	changes := InitChanges()
+	CompareChanges("", account.Name, changes, "account")
+	CompareChanges("", change.StringFixed(2), changes, "change")
+	CompareChanges("", endBalance.Sub(change).StringFixed(2), changes, "start_balance")
+	CompareChanges("", endBalance.StringFixed(2), changes, "end_balance")
+	CompareChanges("", account.Currency, changes, "currency")
+	changes.Stamp("id", strconv.FormatInt(account.ID, 10))
+	return changes
 }

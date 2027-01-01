@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"wealth-warden/pkg/invoicr"
+	"wealth-warden/pkg/webhook"
 
 	"github.com/go-playground/validator/v10"
 )
@@ -27,8 +27,14 @@ func ValidateConfig(cfg *Config) error {
 	}
 
 	if cfg.ReceiptScanningWebhookSecret != "" {
-		if _, err := invoicr.ParseWebhookSecret(cfg.ReceiptScanningWebhookSecret); err != nil {
+		if _, err := webhook.ParseSecret(cfg.ReceiptScanningWebhookSecret); err != nil {
 			return fmt.Errorf("receipt_scanning_webhook_secret: %w", err)
+		}
+	}
+
+	if cfg.VehicleValuationsWebhookSecret != "" {
+		if _, err := webhook.ParseSecret(cfg.VehicleValuationsWebhookSecret); err != nil {
+			return fmt.Errorf("vehicle_valuations_webhook_secret: %w", err)
 		}
 	}
 

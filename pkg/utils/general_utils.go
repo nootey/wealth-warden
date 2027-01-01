@@ -28,6 +28,13 @@ func SafeString(s *string) string {
 	return CleanString(*s).(string)
 }
 
+func TrimmedOrNil(s string) *string {
+	if s = strings.TrimSpace(s); s == "" {
+		return nil
+	}
+	return &s
+}
+
 // CleanString trims leading/trailing spaces for both `string` and `*string` types.
 // - If a string is passed, it returns a cleaned string.
 // - If a *string is passed, it returns a cleaned *string (or nil if the input was nil).

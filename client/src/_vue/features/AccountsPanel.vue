@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+} from "vue";
 import Decimal from "decimal.js";
 import AccountForm from "../components/forms/AccountForm.vue";
 import { useAccountStore } from "../../services/stores/account_store.ts";
 import { useToastStore } from "../../services/stores/toast_store.ts";
 import { useSharedStore } from "../../services/stores/shared_store.ts";
+import { useWsStore } from "../../services/stores/ws_store.ts";
 import vueHelper from "../../utils/vue_helper.ts";
 import type { Account } from "../../models/account_models.ts";
 import ShowLoading from "../components/base/ShowLoading.vue";
@@ -70,13 +77,20 @@ const params = computed(() => ({
   filters: [],
 }));
 
+let unsubscribe: (() => void) | null = null;
+
 onMounted(async () => {
+  unsubscribe = useWsStore().on("vehicle_valuation.updated", () =>
+    getData(false),
+  );
   await accountStore.getAccountTypes();
   await getData();
 });
 
-async function getData() {
-  loading.value = true;
+onBeforeUnmount(() => unsubscribe?.());
+
+async function getData(showLoading = true) {
+  if (showLoading) loading.value = true;
 
   try {
     const paginationResponse = await sharedStore.getRecordsPaginated(
@@ -209,7 +223,7 @@ async function onToggleEnabled(acc: Account, nextValue: boolean) {
 
 const hasAccounts = computed(() => accounts.value.length > 0);
 
-defineExpose({ refresh: getData, hasAccounts });
+defineExpose({ refresh: () => getData(), hasAccounts });
 </script>
 
 <template>

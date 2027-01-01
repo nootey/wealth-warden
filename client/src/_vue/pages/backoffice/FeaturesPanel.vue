@@ -15,7 +15,11 @@ import type {
   FeatureFlagMode,
   FeatureKey,
 } from "../../../models/feature_flag_models.ts";
-import type { ReceiptScanningProvider } from "../../../models/settings_models.ts";
+import type {
+  GeneralSettings,
+  ReceiptScanningProvider,
+  VehicleValuationProvider,
+} from "../../../models/settings_models.ts";
 import type { UserLookup } from "../../../models/user_models.ts";
 
 const authStore = useAuthStore();
@@ -27,6 +31,7 @@ const userStore = useUserStore();
 const FLAG_LABELS: Record<FeatureKey, string> = {
   allow_signups: "Open sign ups",
   receipt_scanning: "Receipt scanning",
+  vehicle_valuations: "Vehicle valuations",
 };
 
 const modeOptions: { label: string; value: FeatureFlagMode }[] = [
@@ -44,7 +49,13 @@ const providerOptions: { label: string; value: ReceiptScanningProvider }[] = [
   { label: "invoicr", value: "invoicr" },
 ];
 
+const vehicleProviderOptions: {
+  label: string;
+  value: VehicleValuationProvider;
+}[] = [{ label: "car-price-estimator", value: "car-price-estimator" }];
+
 const savedProviderUrl = ref("");
+const savedVehicleProviderUrl = ref("");
 const services = ref<{
   receipt_scanning_provider: ReceiptScanningProvider;
   receipt_scanning_provider_url: string;
@@ -57,10 +68,22 @@ const { r$ } = useRegle(services, {
   receipt_scanning_provider_url: { serviceUrl, maxLength: maxLength(500) },
 });
 
+const vehicleService = ref<{ provider: VehicleValuationProvider; url: string }>(
+  { provider: "car-price-estimator", url: "" },
+);
+const { r$: vehicle$ } = useRegle(vehicleService, {
+  provider: { required },
+  url: { serviceUrl, maxLength: maxLength(500) },
+});
+
+const isTurnedOn = (key: FeatureKey) =>
+  flags.value.some((f) => f.key === key && f.mode !== "off");
+
 const providerUrlMissing = computed(
-  () =>
-    !savedProviderUrl.value &&
-    flags.value.some((f) => f.key === "receipt_scanning" && f.mode !== "off"),
+  () => !savedProviderUrl.value && isTurnedOn("receipt_scanning"),
+);
+const vehicleProviderUrlMissing = computed(
+  () => !savedVehicleProviderUrl.value && isTurnedOn("vehicle_valuations"),
 );
 
 onMounted(async () => {
@@ -78,14 +101,28 @@ async function loadFlags(): Promise<void> {
 
 async function loadServices(): Promise<void> {
   try {
-    const response = await settingsStore.getGeneralSettings();
-    savedProviderUrl.value = response.data.receipt_scanning_provider_url ?? "";
-    services.value.receipt_scanning_provider =
-      response.data.receipt_scanning_provider;
-    services.value.receipt_scanning_provider_url = savedProviderUrl.value;
+    const { data }: { data: GeneralSettings } =
+      await settingsStore.getGeneralSettings();
+    fillReceiptService(data);
+    fillVehicleService(data);
   } catch (error) {
     toastStore.errorResponseToast(error);
   }
+}
+
+// A save fills only its own fields, so an unsaved change in the other ones stays.
+function fillReceiptService(settings: GeneralSettings): void {
+  savedProviderUrl.value = settings.receipt_scanning_provider_url ?? "";
+  services.value.receipt_scanning_provider = settings.receipt_scanning_provider;
+  services.value.receipt_scanning_provider_url = savedProviderUrl.value;
+}
+
+function fillVehicleService(settings: GeneralSettings): void {
+  savedVehicleProviderUrl.value = settings.vehicle_valuation_provider_url ?? "";
+  vehicleService.value = {
+    provider: settings.vehicle_valuation_provider,
+    url: savedVehicleProviderUrl.value,
+  };
 }
 
 async function searchUsers(event: { query: string }): Promise<void> {
@@ -136,7 +173,27 @@ async function saveProvider(): Promise<void> {
         services.value.receipt_scanning_provider_url,
       ),
     );
-    await loadServices();
+    fillReceiptService((await settingsStore.getGeneralSettings()).data);
+  } catch (error) {
+    toastStore.errorResponseToast(error);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function saveVehicleProvider(): Promise<void> {
+  const { valid } = await vehicle$.$validate();
+  if (!valid) return;
+
+  saving.value = true;
+  try {
+    toastStore.successResponseToast(
+      await settingsStore.updateVehicleValuationProvider(
+        vehicleService.value.provider,
+        vehicleService.value.url,
+      ),
+    );
+    fillVehicleService((await settingsStore.getGeneralSettings()).data);
   } catch (error) {
     toastStore.errorResponseToast(error);
   } finally {
@@ -198,8 +255,8 @@ async function saveProvider(): Promise<void> {
       <div class="flex flex-col gap-1">
         <span class="font-bold">Service settings</span>
         <span class="text-sm text-muted-color">
-          The server sends receipt photos to the provider at this address, for
-          all users.
+          The server sends receipt photos and vehicle details to the providers
+          at these addresses, for all users.
         </span>
       </div>
 
@@ -239,6 +296,48 @@ async function saveProvider(): Promise<void> {
             class="main-button"
             :disabled="saving"
             @click="saveProvider"
+          />
+        </div>
+      </div>
+
+      <Message v-if="vehicleProviderUrlMissing" severity="warn" size="small">
+        Vehicle valuations are enabled, but they have no provider URL.
+      </Message>
+
+      <div class="flex flex-col gap-1">
+        <ValidationError :message="vehicle$.provider.$errors[0]">
+          <label id="vehicle-provider">Vehicle valuation provider</label>
+        </ValidationError>
+        <Select
+          v-model="vehicleService.provider"
+          aria-labelledby="vehicle-provider"
+          :options="vehicleProviderOptions"
+          option-label="label"
+          option-value="value"
+          size="small"
+          :disabled="saving"
+        />
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <ValidationError :message="vehicle$.url.$errors[0]">
+          <label for="vehicle-provider-url">
+            Vehicle valuation provider URL
+          </label>
+        </ValidationError>
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <InputText
+            id="vehicle-provider-url"
+            v-model="vehicleService.url"
+            class="w-full"
+            size="small"
+            placeholder="http://localhost:9000"
+          />
+          <Button
+            label="Save"
+            class="main-button"
+            :disabled="saving"
+            @click="saveVehicleProvider"
           />
         </div>
       </div>

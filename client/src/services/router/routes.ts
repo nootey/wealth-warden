@@ -151,6 +151,17 @@ const routes: RouteRecordRaw[] = [
         },
       },
       {
+        path: "vehicle-valuations",
+        name: "settings.vehicle_valuations",
+        component: () =>
+          import("../../_vue/pages/Settings/VehicleValuationSettings.vue"),
+        meta: {
+          title: "Vehicle valuations",
+          permsAny: ["manage_data"],
+          feature: "vehicle_valuations",
+        },
+      },
+      {
         path: "roles",
         name: "settings.roles",
         component: () => import("../../_vue/pages/Settings/RolesSettings.vue"),

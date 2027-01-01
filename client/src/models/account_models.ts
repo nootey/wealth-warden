@@ -18,6 +18,29 @@ export interface AvailableBalance {
   available: string;
 }
 
+export interface VehicleValuation {
+  status: "queued" | "processing" | "done" | "failed";
+  error: string | null;
+  market_price: string | null;
+  deduction_pct: string | null;
+  price: string | null;
+  confidence: string | null;
+  updated_at: string;
+}
+
+export interface Vehicle {
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  km: number | null;
+  fuel: string;
+  gearbox: string;
+  hp: number | null;
+  notes: string | null;
+  price_sync_disabled: boolean;
+  last_valuation: VehicleValuation | null;
+}
+
 export interface Account {
   id: number | null;
   name: string;
@@ -32,6 +55,7 @@ export interface Account {
   is_default?: boolean;
   credit_limit?: string | null;
   include_in_net_worth: boolean;
+  vehicle?: Vehicle;
 }
 
 export interface AccountWithOpening extends Account {

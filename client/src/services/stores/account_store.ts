@@ -118,6 +118,10 @@ export const useAccountStore = defineStore("account", {
       );
       return response.data;
     },
+    async syncVehiclePrice(id: number) {
+      const response = await apiClient.post(`vehicle-valuations/sync/${id}`);
+      return response.data;
+    },
     async syncBalances() {
       await apiClient.post(`${this.apiPrefix}/sync/balances`);
     },

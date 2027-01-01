@@ -28,9 +28,21 @@ export type ReceiptScanSettings = {
 
 export type ReceiptScanningProvider = "invoicr";
 
+export type VehicleValuationSettings = {
+  available: boolean;
+  url_set: boolean;
+  enabled: boolean;
+  has_api_key: boolean;
+  deduction_pct: string;
+};
+
+export type VehicleValuationProvider = "car-price-estimator";
+
 export type GeneralSettings = {
   receipt_scanning_provider: ReceiptScanningProvider;
   receipt_scanning_provider_url: string | null;
+  vehicle_valuation_provider: VehicleValuationProvider;
+  vehicle_valuation_provider_url: string | null;
   default_locale: string;
   default_timezone: string;
   support_email: string | null;

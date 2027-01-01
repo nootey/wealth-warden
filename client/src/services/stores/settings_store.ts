@@ -1,7 +1,11 @@
 import { defineStore } from "pinia";
-import type { ReceiptScanningProvider } from "../../models/settings_models.ts";
 import apiClient from "../api/api_client.ts";
-import type { ReceiptScanSettings } from "../../models/settings_models.ts";
+import type {
+  ReceiptScanningProvider,
+  ReceiptScanSettings,
+  VehicleValuationProvider,
+  VehicleValuationSettings,
+} from "../../models/settings_models.ts";
 
 export const useSettingsStore = defineStore("settings", {
   state: () => ({
@@ -57,6 +61,34 @@ export const useSettingsStore = defineStore("settings", {
     async testReceiptScanConnection(apiKey: string | null) {
       const res = await apiClient.post(
         `${this.apiPrefix}/receipt-scanning/test`,
+        { api_key: apiKey },
+      );
+      return res.data;
+    },
+    async getVehicleValuationSettings(): Promise<VehicleValuationSettings> {
+      const res = await apiClient.get(`${this.apiPrefix}/vehicle-valuations`);
+      return res.data;
+    },
+    async updateVehicleValuationSettings(settings: object) {
+      const res = await apiClient.put(
+        `${this.apiPrefix}/vehicle-valuations`,
+        settings,
+      );
+      return res.data;
+    },
+    async updateVehicleValuationProvider(
+      provider: VehicleValuationProvider,
+      url: string,
+    ) {
+      const res = await apiClient.put(
+        `${this.apiPrefix}/vehicle-valuations/provider`,
+        { provider, url },
+      );
+      return res.data;
+    },
+    async testVehicleValuationConnection(apiKey: string | null) {
+      const res = await apiClient.post(
+        `${this.apiPrefix}/vehicle-valuations/test`,
         { api_key: apiKey },
       );
       return res.data;

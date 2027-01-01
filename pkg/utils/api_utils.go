@@ -1,6 +1,8 @@
 package utils
 
 import (
+	"errors"
+	"net/url"
 	"strconv"
 	"wealth-warden/internal/apperr"
 
@@ -37,4 +39,16 @@ func ParseID(c *gin.Context, param string) (int64, error) {
 		return 0, apperr.Wrap(apperr.Invalid, "id must be a valid integer", err)
 	}
 	return id, nil
+}
+
+// ValidateServiceURL accepts private addresses, because a provider normally runs next to the server.
+func ValidateServiceURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return errors.New("the URL must start with http:// or https://")
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("the URL cannot contain a user, a query or a fragment")
+	}
+	return nil
 }

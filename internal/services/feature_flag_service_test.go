@@ -136,6 +136,7 @@ func (s *FeatureFlagServiceTestSuite) TestSignUp_FollowsFlag() {
 	s.NoError(signUp("flag.signup@example.com"))
 }
 
-func (s *FeatureFlagServiceTestSuite) TestReceiptScanning_IsOffByDefault() {
+func (s *FeatureFlagServiceTestSuite) TestProviderFeatures_AreOffByDefault() {
 	s.Equal(models.FeatureFlagOff, s.flag(models.FeatureReceiptScanning).Mode)
+	s.Equal(models.FeatureFlagOff, s.flag(models.FeatureVehicleValuations).Mode)
 }

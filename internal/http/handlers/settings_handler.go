@@ -38,8 +38,12 @@ func (h *SettingsHandler) Routes(apiGroup *gin.RouterGroup) {
 	apiGroup.GET("/receipt-scanning", authz.RequireAllMW("view_data"), h.GetReceiptScanSettings)
 	apiGroup.PUT("/receipt-scanning", authz.RequireAllMW("manage_data"), h.UpdateReceiptScanSettings)
 	apiGroup.POST("/receipt-scanning/test", authz.RequireAllMW("manage_data"), h.TestReceiptScanConnection)
-	// The server calls the URL of the provider, so only admins may point it somewhere.
+	// The server calls the URL of a provider, so only admins may point it somewhere.
 	apiGroup.PUT("/receipt-scanning/provider", authz.RequireAllMW("access_backoffice"), h.UpdateReceiptScanProvider)
+	apiGroup.GET("/vehicle-valuations", authz.RequireAllMW("view_data"), h.GetVehicleValuationSettings)
+	apiGroup.PUT("/vehicle-valuations", authz.RequireAllMW("manage_data"), h.UpdateVehicleValuationSettings)
+	apiGroup.POST("/vehicle-valuations/test", authz.RequireAllMW("manage_data"), h.TestVehicleValuationConnection)
+	apiGroup.PUT("/vehicle-valuations/provider", authz.RequireAllMW("access_backoffice"), h.UpdateVehicleValuationProvider)
 }
 
 func (h *SettingsHandler) GetGeneralSettings(c *gin.Context) {
@@ -232,6 +236,88 @@ func (h *SettingsHandler) TestReceiptScanConnection(c *gin.Context) {
 	}
 
 	if err := h.Service.TestReceiptScanConnection(ctx, userID, record); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	utils.SuccessMessage(c, "The connection works", "Success", http.StatusOK)
+}
+
+func (h *SettingsHandler) GetVehicleValuationSettings(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	record, err := h.Service.FetchVehicleValuationSettings(ctx, userID)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, record)
+}
+
+func (h *SettingsHandler) UpdateVehicleValuationSettings(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	var record models.VehicleValuationSettingsReq
+	if err := c.ShouldBindJSON(&record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Invalid, "Invalid JSON", err))
+		return
+	}
+
+	if err := h.v.ValidateStruct(record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Validation, err.Error(), err))
+		return
+	}
+
+	if err := h.Service.UpdateVehicleValuationSettings(ctx, userID, record); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	utils.SuccessMessage(c, "Record updated", "Success", http.StatusOK)
+}
+
+func (h *SettingsHandler) UpdateVehicleValuationProvider(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	var record models.VehicleValuationProviderReq
+	if err := c.ShouldBindJSON(&record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Invalid, "Invalid JSON", err))
+		return
+	}
+
+	if err := h.v.ValidateStruct(record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Validation, err.Error(), err))
+		return
+	}
+
+	if err := h.Service.UpdateVehicleValuationProvider(ctx, userID, record); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	utils.SuccessMessage(c, "Record updated", "Success", http.StatusOK)
+}
+
+func (h *SettingsHandler) TestVehicleValuationConnection(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	var record models.VehicleValuationTestReq
+	if err := c.ShouldBindJSON(&record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Invalid, "Invalid JSON", err))
+		return
+	}
+
+	if err := h.v.ValidateStruct(record); err != nil {
+		_ = c.Error(apperr.Wrap(apperr.Validation, err.Error(), err))
+		return
+	}
+
+	if err := h.Service.TestVehicleValuationConnection(ctx, userID, record); err != nil {
 		_ = c.Error(err)
 		return
 	}

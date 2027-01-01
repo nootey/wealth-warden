@@ -4,7 +4,8 @@ export type WsEventType =
   | "notification.created"
   | "asset.pnl_synced"
   | "user_job.updated"
-  | "receipt_scan.updated";
+  | "receipt_scan.updated"
+  | "vehicle_valuation.updated";
 
 export interface WsEvent {
   type: WsEventType;

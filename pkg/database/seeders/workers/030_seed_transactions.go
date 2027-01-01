@@ -35,7 +35,7 @@ func SeedTransactions(ctx context.Context, db *gorm.DB, cfg *config.Config) erro
 
 	investmentRepo := repositories.NewInvestmentRepository(db)
 	savingsRepo := repositories.NewSavingsRepository(db)
-	accService := services.NewAccountService(zap.NewNop(), accRepo, balanceRepo, txnRepo, settingsRepo, savingsRepo, investmentRepo, jobDispatcher, nil)
+	accService := services.NewAccountService(zap.NewNop(), accRepo, balanceRepo, txnRepo, settingsRepo, savingsRepo, investmentRepo, repositories.NewVehicleRepository(db), jobDispatcher, nil)
 
 	for _, u := range users {
 

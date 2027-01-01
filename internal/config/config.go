@@ -13,6 +13,7 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("encryption_key", "")
 	v.SetDefault("receipt_scanning_webhook_secret", "")
+	v.SetDefault("vehicle_valuations_webhook_secret", "")
 
 	v.SetDefault("server.host", "0.0.0.0")
 	v.SetDefault("server.port", "2000")

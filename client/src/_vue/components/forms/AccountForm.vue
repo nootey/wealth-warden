@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ValidationError from "../../components/validation/ValidationError.vue";
 import AmountInput from "../base/AmountInput.vue";
-import { required } from "@regle/rules";
+import { between, integer, maxLength, required } from "@regle/rules";
 import { nameMaxLength } from "../../../validators/name.ts";
 import {
   decimalValid,
@@ -12,9 +12,22 @@ import { useRegle } from "@regle/core";
 import { useToastStore } from "../../../services/stores/toast_store.ts";
 import { useSharedStore } from "../../../services/stores/shared_store.ts";
 import { useAccountStore } from "../../../services/stores/account_store.ts";
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { useWsStore } from "../../../services/stores/ws_store.ts";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 import vueHelper from "../../../utils/vue_helper.ts";
-import type { Account, AccountType } from "../../../models/account_models.ts";
+import { useFeatureFlags } from "../../../utils/use_feature_flags.ts";
+import type {
+  Account,
+  AccountType,
+  Vehicle,
+} from "../../../models/account_models.ts";
 import currencyHelper from "../../../utils/currency_helper.ts";
 import { useConfirm } from "primevue/useconfirm";
 import Decimal from "decimal.js";
@@ -40,13 +53,21 @@ const sharedStore = useSharedStore();
 const accountStore = useAccountStore();
 const toastStore = useToastStore();
 const settingsStore = useSettingsStore();
+const { hasFeature } = useFeatureFlags();
+
+let unsubscribe: (() => void) | null = null;
 
 onMounted(async () => {
+  unsubscribe = useWsStore().on("vehicle_valuation.updated", () =>
+    refreshValuation(),
+  );
   await getSettings();
   if (props.mode === "update" && props.recordId) {
     await loadRecord(props.recordId);
   }
 });
+
+onBeforeUnmount(() => unsubscribe?.());
 
 const readOnly = ref(false);
 
@@ -111,6 +132,51 @@ const startsAtZero = computed(
 
 watch(startsAtZero, (zero) => {
   if (zero) record.value.balance.balance = "0";
+});
+
+const vehicle = ref<Vehicle>(initVehicle());
+const fuelOptions = ["any", "petrol", "diesel", "electric", "hybrid"];
+const gearboxOptions = ["any", "manual", "automatic"];
+const latestVehicleYear = dayjs().year() + 1;
+
+const showVehicle = computed(
+  () =>
+    hasFeature("vehicle_valuations") &&
+    selectedType.value === "vehicle" &&
+    selectedSubtype.value === "car",
+);
+const vehicleComplete = computed(() => {
+  const { make, model, year, km } = vehicle.value;
+  return !!make?.trim() && !!model?.trim() && year != null && km != null;
+});
+const savedVehicle = ref("");
+const startingSync = ref(false);
+// The server prices the saved details, so unsaved ones must be saved first.
+const syncBlocker = computed(() => {
+  if (vehicleDetails() !== savedVehicle.value)
+    return "Save your changes first.";
+  if (!priceSync.value) return "The price sync is off for this car.";
+  return null;
+});
+const syncRunning = computed(() =>
+  ["queued", "processing"].includes(vehicle.value.last_valuation?.status ?? ""),
+);
+
+// Without the required details there is nothing to price, so the sync stays off.
+const priceSync = computed({
+  get: () => vehicleComplete.value && !vehicle.value.price_sync_disabled,
+  set: (val: boolean) => {
+    vehicle.value.price_sync_disabled = !val;
+  },
+});
+
+const { r$: vehicle$ } = useRegle(vehicle, {
+  make: { maxLength: maxLength(60) },
+  model: { maxLength: maxLength(60) },
+  year: { integer, between: between(1900, latestVehicleYear) },
+  km: { integer, between: between(0, 2_000_000) },
+  hp: { integer, between: between(1, 2500) },
+  notes: { maxLength: maxLength(1000) },
 });
 
 // Unique type options for chosen classification
@@ -279,6 +345,67 @@ function initData(): Account {
   };
 }
 
+function vehicleDetails() {
+  const { make, model, year, km, fuel, gearbox, hp, notes } = vehicle.value;
+  return JSON.stringify({
+    account_type_id: record.value.account_type.id,
+    make: make ?? "",
+    model: model ?? "",
+    year,
+    km,
+    fuel,
+    gearbox,
+    hp,
+    notes: notes ?? "",
+    price_sync_disabled: !priceSync.value,
+  });
+}
+
+async function syncNow() {
+  if (!props.recordId) return;
+  startingSync.value = true;
+  try {
+    toastStore.successResponseToast(
+      await accountStore.syncVehiclePrice(props.recordId),
+    );
+    await refreshValuation();
+  } catch (error) {
+    toastStore.errorResponseToast(error);
+  } finally {
+    startingSync.value = false;
+  }
+}
+
+// Updates only what a price sync changes, so unsaved edits stay.
+async function refreshValuation() {
+  if (props.mode !== "update" || !props.recordId) return;
+  try {
+    const data: Account = await sharedStore.getRecordByID(
+      accountStore.apiPrefix,
+      props.recordId,
+    );
+    vehicle.value.last_valuation = data.vehicle?.last_valuation ?? null;
+    if (!balanceAdjusted.value) record.value.balance = data.balance;
+  } catch (error) {
+    toastStore.errorResponseToast(error);
+  }
+}
+
+function initVehicle(): Vehicle {
+  return {
+    make: null,
+    model: null,
+    year: null,
+    km: null,
+    fuel: "any",
+    gearbox: "any",
+    hp: null,
+    notes: null,
+    price_sync_disabled: false,
+    last_valuation: null,
+  };
+}
+
 async function getSettings() {
   try {
     const res = await settingsStore.getUserSettings();
@@ -303,6 +430,12 @@ async function loadRecord(id: number) {
         : dayjs().toDate(),
     };
     originalCreditLimit.value = data.credit_limit ?? null;
+    vehicle.value = { ...initVehicle(), ...data.vehicle };
+    if (!vehicleComplete.value) {
+      // The server turned the sync off, not the user.
+      vehicle.value.price_sync_disabled = false;
+    }
+    savedVehicle.value = vehicleDetails();
 
     selectedClassification.value = vueHelper.capitalize(
       data.account_type.classification,
@@ -333,6 +466,7 @@ async function loadRecord(id: number) {
 async function isRecordValid() {
   const { valid: isValid } = await r$.$validate();
   if (!isValid) return false;
+  if (showVehicle.value && !(await vehicle$.$validate()).valid) return false;
   return true;
 }
 
@@ -427,6 +561,21 @@ async function manageRecord() {
 
   if (selectedClassification.value === "Asset") {
     recordData.credit_limit = record.value.credit_limit ?? null;
+  }
+
+  if (showVehicle.value) {
+    const { make, model, year, km, fuel, gearbox, hp, notes } = vehicle.value;
+    recordData.vehicle = {
+      make: make ?? "",
+      model: model ?? "",
+      year,
+      km,
+      fuel,
+      gearbox,
+      hp,
+      notes: notes ?? "",
+      price_sync_disabled: !priceSync.value,
+    };
   }
 
   try {
@@ -653,6 +802,212 @@ async function manageRecord() {
         v-model="record.include_in_net_worth"
         :disabled="readOnly"
       />
+    </div>
+
+    <div v-if="showVehicle" class="flex flex-col gap-4 w-full">
+      <div class="flex flex-col gap-1">
+        <span class="font-bold">Vehicle</span>
+        <small class="text-muted">
+          The price sync needs the make, model, year and kilometres.
+        </small>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1">
+          <ValidationError :message="vehicle$.make.$errors[0]">
+            <label for="vehicle-make">Make</label>
+          </ValidationError>
+          <InputText
+            id="vehicle-make"
+            v-model="vehicle.make"
+            :disabled="readOnly"
+            size="small"
+            placeholder="Volkswagen"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <ValidationError :message="vehicle$.model.$errors[0]">
+            <label for="vehicle-model">Model</label>
+          </ValidationError>
+          <InputText
+            id="vehicle-model"
+            v-model="vehicle.model"
+            :disabled="readOnly"
+            size="small"
+            placeholder="Golf"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <ValidationError :message="vehicle$.year.$errors[0]">
+            <label for="vehicle-year">Year</label>
+          </ValidationError>
+          <InputNumber
+            v-model="vehicle.year"
+            input-id="vehicle-year"
+            :disabled="readOnly"
+            size="small"
+            fluid
+            :use-grouping="false"
+            placeholder="2018"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <ValidationError :message="vehicle$.km.$errors[0]">
+            <label for="vehicle-km">Kilometres</label>
+          </ValidationError>
+          <InputNumber
+            v-model="vehicle.km"
+            input-id="vehicle-km"
+            :disabled="readOnly"
+            size="small"
+            fluid
+            :min="0"
+            placeholder="162000"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <ValidationError>
+            <label id="vehicle-fuel">Fuel</label>
+          </ValidationError>
+          <Select
+            v-model="vehicle.fuel"
+            aria-labelledby="vehicle-fuel"
+            :options="fuelOptions"
+            :option-label="vueHelper.formatString"
+            :disabled="readOnly"
+            size="small"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <ValidationError>
+            <label id="vehicle-gearbox">Gearbox</label>
+          </ValidationError>
+          <Select
+            v-model="vehicle.gearbox"
+            aria-labelledby="vehicle-gearbox"
+            :options="gearboxOptions"
+            :option-label="vueHelper.formatString"
+            :disabled="readOnly"
+            size="small"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <ValidationError :message="vehicle$.hp.$errors[0]">
+            <label for="vehicle-hp">Power (hp)</label>
+          </ValidationError>
+          <InputNumber
+            v-model="vehicle.hp"
+            input-id="vehicle-hp"
+            :disabled="readOnly"
+            size="small"
+            fluid
+            :use-grouping="false"
+            placeholder="None"
+          />
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <ValidationError :message="vehicle$.notes.$errors[0]">
+          <label for="vehicle-notes">Notes</label>
+        </ValidationError>
+        <Textarea
+          id="vehicle-notes"
+          v-model="vehicle.notes"
+          :disabled="readOnly"
+          size="small"
+          rows="2"
+          auto-resize
+          placeholder="New tyres, damage, service history"
+        />
+        <small class="text-muted">
+          The provider reads the notes, and they can move the price.
+        </small>
+      </div>
+
+      <div class="flex flex-row items-center justify-between gap-2">
+        <div class="flex flex-col gap-1">
+          <ValidationError>
+            <label for="vehicle-sync">Price sync</label>
+          </ValidationError>
+          <small class="text-muted">
+            {{
+              vehicleComplete
+                ? "A daily job sets the balance to the market price."
+                : "Enter the required details to use the price sync."
+            }}
+          </small>
+        </div>
+        <ToggleSwitch
+          v-model="priceSync"
+          input-id="vehicle-sync"
+          :disabled="readOnly || !vehicleComplete"
+        />
+      </div>
+
+      <div
+        v-if="mode === 'update' && !readOnly"
+        class="flex flex-row items-center justify-between gap-2"
+      >
+        <small class="text-muted">
+          {{ syncBlocker ?? "Ask for the market price without the daily job." }}
+        </small>
+        <Button
+          class="outline-button shrink-0"
+          label="Sync now"
+          :loading="startingSync"
+          :disabled="startingSync || syncRunning || !!syncBlocker"
+          @click="syncNow"
+        />
+      </div>
+
+      <div v-if="vehicle.last_valuation" class="flex flex-col gap-1 text-sm">
+        <div class="flex justify-between">
+          <span class="text-muted">Last price sync</span>
+          <span>
+            {{ dateHelper.formatDate(vehicle.last_valuation.updated_at, true) }}
+          </span>
+        </div>
+        <template v-if="vehicle.last_valuation.status === 'done'">
+          <div class="flex justify-between">
+            <span class="text-muted">Market price</span>
+            <span>
+              {{
+                vueHelper.displayAsCurrency(vehicle.last_valuation.market_price)
+              }}
+            </span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-muted">
+              After {{ Number(vehicle.last_valuation.deduction_pct) }}% off
+            </span>
+            <span>
+              {{ vueHelper.displayAsCurrency(vehicle.last_valuation.price) }}
+            </span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-muted">Confidence</span>
+            <span>
+              {{
+                vueHelper.formatString(vehicle.last_valuation.confidence ?? "")
+              }}
+            </span>
+          </div>
+        </template>
+        <span
+          v-else-if="vehicle.last_valuation.status === 'failed'"
+          class="text-loss"
+        >
+          {{ vehicle.last_valuation.error }}
+        </span>
+        <span v-else class="text-muted">Waiting for the price.</span>
+      </div>
     </div>
 
     <div v-if="mode == 'update'" class="flex flex-row gap-2 w-full">

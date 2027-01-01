@@ -30,7 +30,7 @@ const items: SettingsMenuItem[] = [
   { name: "settings.data", label: "Data", icon: "pi-eject" },
   {
     name: "",
-    label: "Transactions",
+    label: "Data",
     separator: true,
     block: !hasPermission("manage_data"),
   },
@@ -57,6 +57,12 @@ const items: SettingsMenuItem[] = [
     label: "Receipt scanning",
     icon: "pi-camera",
     block: !hasPermission("manage_data") || !hasFeature("receipt_scanning"),
+  },
+  {
+    name: "settings.vehicle_valuations",
+    label: "Vehicle valuations",
+    icon: "pi-car",
+    block: !hasPermission("manage_data") || !hasFeature("vehicle_valuations"),
   },
   {
     name: "",

@@ -144,6 +144,29 @@ The photos are in the `receipt_scans` volume. A database backup does not contain
 
 A nightly job deletes the photos of confirmed scans, and all rejected and failed scans, after 14 days. Each user can change the period in Settings > Receipt scanning; 0 keeps everything.
 
+## Vehicle valuations
+
+Vehicle valuations are optional. A nightly job sets the balance of each car account to its market price, minus a deduction. The only supported provider is [car-price-estimator](https://github.com/nootey/car-price-estimator).
+
+1. Set `ENCRYPTION_KEY` in `.env`, as for receipt scanning.
+2. Set `VEHICLE_VALUATIONS_WEBHOOK_SECRET` in `.env`. Create it with `echo "whsec_$(openssl rand -base64 32)"`. Restart the stack.
+3. In car-price-estimator, add the channel below to `delivery/channels.yaml` and set `WW_WEBHOOK_SECRET` to the same secret. Restart it.
+4. Open Backoffice > Features as an admin. Under **Service settings**, save the URL of the provider. Then turn **Vehicle valuations** on for all or chosen users. If the provider runs on the same host, use `http://host.docker.internal:9000`.
+5. Each user opens Settings > Vehicle valuations, enters an API key with the `create` and `read` scopes and turns the sync on. **Test connection** checks the URL, the key and the channel.
+6. Each user adds the make, model, year and kilometres to a car account. Without them, the sync of that car stays off.
+
+```yaml
+channels:
+  - id: ww                 # the app asks for this id
+    type: webhook
+    settings:
+      url: https://<your domain>/api/vehicle-valuations/webhook
+      secret_env: WW_WEBHOOK_SECRET
+```
+
+If a webhook is lost, the app looks for the price 15 minutes after it asked for it.
+The deduction is 5% by default. Each user can change it in Settings > Vehicle valuations.
+
 ## Deploy without the source code
 
 A host that only runs the published images needs these files from the repository, in one folder:

@@ -1,6 +1,7 @@
 import type { UserLookup } from "./user_models.ts";
 
-export type FeatureKey = "allow_signups" | "receipt_scanning";
+export type FeatureKey =
+  "allow_signups" | "receipt_scanning" | "vehicle_valuations";
 
 export type FeatureFlagMode = "off" | "on" | "users";
 
