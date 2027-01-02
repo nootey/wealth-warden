@@ -129,6 +129,75 @@ func (_c *MockReceiptScanServiceInterface_ConfirmReceiptScan_Call) RunAndReturn(
 	return _c
 }
 
+// DeleteReceiptScan provides a mock function for the type MockReceiptScanServiceInterface
+func (_mock *MockReceiptScanServiceInterface) DeleteReceiptScan(ctx context.Context, userID int64, id int64, deleteTransactions bool) error {
+	ret := _mock.Called(ctx, userID, id, deleteTransactions)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteReceiptScan")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64, bool) error); ok {
+		r0 = returnFunc(ctx, userID, id, deleteTransactions)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockReceiptScanServiceInterface_DeleteReceiptScan_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteReceiptScan'
+type MockReceiptScanServiceInterface_DeleteReceiptScan_Call struct {
+	*mock.Call
+}
+
+// DeleteReceiptScan is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - id int64
+//   - deleteTransactions bool
+func (_e *MockReceiptScanServiceInterface_Expecter) DeleteReceiptScan(ctx any, userID any, id any, deleteTransactions any) *MockReceiptScanServiceInterface_DeleteReceiptScan_Call {
+	return &MockReceiptScanServiceInterface_DeleteReceiptScan_Call{Call: _e.mock.On("DeleteReceiptScan", ctx, userID, id, deleteTransactions)}
+}
+
+func (_c *MockReceiptScanServiceInterface_DeleteReceiptScan_Call) Run(run func(ctx context.Context, userID int64, id int64, deleteTransactions bool)) *MockReceiptScanServiceInterface_DeleteReceiptScan_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockReceiptScanServiceInterface_DeleteReceiptScan_Call) Return(err error) *MockReceiptScanServiceInterface_DeleteReceiptScan_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockReceiptScanServiceInterface_DeleteReceiptScan_Call) RunAndReturn(run func(ctx context.Context, userID int64, id int64, deleteTransactions bool) error) *MockReceiptScanServiceInterface_DeleteReceiptScan_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // FetchReceiptScanByID provides a mock function for the type MockReceiptScanServiceInterface
 func (_mock *MockReceiptScanServiceInterface) FetchReceiptScanByID(ctx context.Context, userID int64, id int64) (*models.ReceiptScan, error) {
 	ret := _mock.Called(ctx, userID, id)
