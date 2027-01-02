@@ -64,14 +64,16 @@ type ReceiptScanServiceInterface interface {
 	StartReceiptScan(ctx context.Context, userID int64, photo []byte) (int64, error)
 	RetryReceiptScan(ctx context.Context, userID, id int64) error
 	RejectReceiptScan(ctx context.Context, userID, id int64) error
+	DeleteReceiptScan(ctx context.Context, userID, id int64, deleteTransactions bool) error
 	ConfirmReceiptScan(ctx context.Context, userID, id int64, req *models.ReceiptScanConfirmReq) ([]int64, error)
 	HandleReceiptScanWebhook(ctx context.Context, header http.Header, body []byte) error
 }
 
-// The insert holds the balance lock, the limit and goal checks and the balance rebuild. A copy of
-// those here would drift, so this is the one service that depends on another for it.
-type transactionInserter interface {
+// The insert and the delete hold the balance lock, the limit and goal checks and the balance rebuild.
+// A copy of those here would drift, so this is the one service that depends on another for it.
+type transactionWriter interface {
 	InsertTransaction(ctx context.Context, userID int64, req *models.TransactionReq, existingTx ...*gorm.DB) (models.InsertResult, error)
+	BulkOperateTransactions(ctx context.Context, userID int64, req *models.BulkTransactionReq) (*models.BulkTransactionResult, error)
 }
 
 type ReceiptScanService struct {
@@ -83,7 +85,7 @@ type ReceiptScanService struct {
 	balanceRepo   repositories.BalanceRepositoryInterface
 	txnRepo       repositories.TransactionRepositoryInterface
 	rulesRepo     repositories.RulesRepositoryInterface
-	transactions  transactionInserter
+	transactions  transactionWriter
 	jobDispatcher jobqueue.Dispatcher
 	broadcaster   ws.Broadcaster
 }
@@ -97,7 +99,7 @@ func NewReceiptScanService(
 	balanceRepo *repositories.BalanceRepository,
 	txnRepo *repositories.TransactionRepository,
 	rulesRepo *repositories.RulesRepository,
-	transactions transactionInserter,
+	transactions transactionWriter,
 	jobDispatcher jobqueue.Dispatcher,
 	broadcaster ws.Broadcaster,
 ) *ReceiptScanService {
@@ -271,6 +273,45 @@ func (s *ReceiptScanService) RejectReceiptScan(ctx context.Context, userID, id i
 	if scan.Status == models.ReceiptScanProcessing {
 		if err := s.dispatchStep(ctx, *scan); err != nil {
 			s.logger.Warn("rejected receipt scan stays at the provider until the next check", zap.Int64("scan_id", id), zap.Error(err))
+		}
+	}
+	s.notify(userID, id)
+	return nil
+}
+
+func (s *ReceiptScanService) DeleteReceiptScan(ctx context.Context, userID, id int64, deleteTransactions bool) error {
+	scan, err := s.FetchReceiptScanByID(ctx, userID, id)
+	if err != nil {
+		return err
+	}
+	// Reject keeps the row, so its job can try again to remove the photo from invoicr.
+	if slices.Contains(receiptScanActive, scan.Status) {
+		return ErrReceiptScanChanged
+	}
+
+	// The transactions go first: if they cannot be deleted, the scan stays and the user can try again.
+	if ids := scan.TransactionIDs(); deleteTransactions && len(ids) > 0 {
+		_, err := s.transactions.BulkOperateTransactions(ctx, userID, &models.BulkTransactionReq{
+			IDs: ids, Action: models.BulkActionDelete,
+		})
+		// Not found means that the user deleted all of them before.
+		if err != nil && !errors.Is(err, ErrTransactionNotFound) {
+			return err
+		}
+	}
+
+	removed, err := s.cleanUp(ctx, *scan, false)
+	if err != nil {
+		return err
+	}
+	if !removed {
+		return ErrReceiptScanChanged
+	}
+
+	// The job of a confirmed scan is already gone from invoicr, so an old scan does not wait for it.
+	if scan.Status != models.ReceiptScanConfirmed {
+		if err := s.deleteRemote(ctx, *scan); err != nil {
+			s.logger.Warn("deleted receipt scan stays at the provider", zap.Int64("scan_id", id), zap.Error(err))
 		}
 	}
 	s.notify(userID, id)
@@ -919,7 +960,7 @@ func (s *ReceiptScanService) CleanUpReceiptScans(ctx context.Context) (int, erro
 		if err := ctx.Err(); err != nil {
 			return cleaned, errors.Join(append(failures, err)...)
 		}
-		removed, err := s.cleanUp(ctx, scan)
+		removed, err := s.cleanUp(ctx, scan, scan.Status == models.ReceiptScanConfirmed)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("receipt scan %d: %w", scan.ID, err))
 			continue
@@ -931,8 +972,8 @@ func (s *ReceiptScanService) CleanUpReceiptScans(ctx context.Context) (int, erro
 	return cleaned, errors.Join(failures...)
 }
 
-// The file goes before the commit: if either fails, the row stays and the next run finds it again.
-func (s *ReceiptScanService) cleanUp(ctx context.Context, scan models.ReceiptScan) (bool, error) {
+// The file goes before the commit: if either fails, the row stays and the next try finds it again.
+func (s *ReceiptScanService) cleanUp(ctx context.Context, scan models.ReceiptScan, keepRow bool) (bool, error) {
 	tx, err := s.repo.BeginTx(ctx)
 	if err != nil {
 		return false, err
@@ -940,7 +981,7 @@ func (s *ReceiptScanService) cleanUp(ctx context.Context, scan models.ReceiptSca
 	defer tx.Rollback()
 
 	var updated bool
-	if scan.Status == models.ReceiptScanConfirmed {
+	if keepRow {
 		updated, err = s.repo.UpdateReceiptScan(ctx, tx, scan, []models.ReceiptScanStatus{models.ReceiptScanConfirmed}, map[string]any{
 			"photo_removed_at": time.Now().UTC(),
 		})

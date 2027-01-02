@@ -40,6 +40,7 @@ func (h *ReceiptScanHandler) Routes(apiGroup *gin.RouterGroup) {
 	apiGroup.POST("/:id/confirm", authz.RequireAllMW("manage_data"), h.ConfirmReceiptScan)
 	apiGroup.POST("/:id/reject", authz.RequireAllMW("manage_data"), h.RejectReceiptScan)
 	apiGroup.POST("/:id/retry", authz.RequireAllMW("manage_data"), h.RetryReceiptScan)
+	apiGroup.DELETE("/:id", authz.RequireAllMW("manage_data"), h.DeleteReceiptScan)
 }
 
 func (h *ReceiptScanHandler) PublicRoutes(apiGroup *gin.RouterGroup) {
@@ -206,6 +207,25 @@ func (h *ReceiptScanHandler) RejectReceiptScan(c *gin.Context) {
 	}
 
 	utils.SuccessMessage(c, "Scan rejected", "Success", http.StatusOK)
+}
+
+func (h *ReceiptScanHandler) DeleteReceiptScan(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID := c.GetInt64("user_id")
+
+	id, err := utils.ParseID(c, "id")
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	deleteTransactions := c.Query("delete_transactions") == "true"
+	if err := h.Service.DeleteReceiptScan(ctx, userID, id, deleteTransactions); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	utils.SuccessMessage(c, "Scan deleted", "Success", http.StatusOK)
 }
 
 func (h *ReceiptScanHandler) RetryReceiptScan(c *gin.Context) {

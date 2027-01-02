@@ -14,7 +14,7 @@ import ReceiptScanDetail from "../../features/receipts/ReceiptScanDetail.vue";
 import type { ReceiptScan } from "../../../models/receipt_scan_models.ts";
 
 const emit = defineEmits<{
-  (event: "confirmed"): void;
+  (event: "transactionsChanged"): void;
 }>();
 
 const sharedStore = useSharedStore();
@@ -65,10 +65,10 @@ async function onPage(event: { page: number; rows: number }) {
   if (pager.goTo(event.page, event.rows)) await getData();
 }
 
-async function onChanged(confirmed: boolean) {
+async function onChanged(transactionsChanged: boolean) {
   selectedId.value = null;
   await getData();
-  if (confirmed) emit("confirmed");
+  if (transactionsChanged) emit("transactionsChanged");
 }
 </script>
 

@@ -36,7 +36,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (event: "changed", confirmed: boolean): void;
+  (event: "changed", transactionsChanged: boolean): void;
 }>();
 
 const accountStore = useAccountStore();
@@ -52,6 +52,8 @@ const photoUrl = ref<string | null>(null);
 const currencies = ref<CurrencyInfo[]>([]);
 const defaultAccountId = ref<number | null>(null);
 const submitting = ref(false);
+const deleteDialog = ref(false);
+const deleteTransactions = ref(false);
 const rows = ref<ReceiptScanRow[]>([]);
 const itemsRef = ref<InstanceType<typeof ReceiptScanItems> | null>(null);
 
@@ -118,6 +120,19 @@ const canRetry = computed(
   () =>
     canManage.value &&
     ["waiting", "rejected", "failed"].includes(scan.value?.status ?? ""),
+);
+
+const canDelete = computed(
+  () =>
+    canManage.value &&
+    !["queued", "processing"].includes(scan.value?.status ?? ""),
+);
+
+const hasTransactions = computed(
+  () =>
+    !!scan.value &&
+    (scan.value.transaction_id !== null ||
+      (scan.value.items ?? []).some((i) => i.transaction_id !== null)),
 );
 
 const accountCurrency = computed(
@@ -230,18 +245,31 @@ async function loadPhoto() {
 
 async function run(
   action: () => Promise<{ title: string; message: string }>,
-  confirmed = false,
+  transactionsChanged = false,
 ) {
   if (submitting.value) return;
   submitting.value = true;
   try {
     toastStore.successResponseToast(await action());
-    emit("changed", confirmed);
+    emit("changed", transactionsChanged);
   } catch (error) {
     toastStore.errorResponseToast(error);
   } finally {
     submitting.value = false;
   }
+}
+
+function openDelete() {
+  deleteTransactions.value = false;
+  deleteDialog.value = true;
+}
+
+async function deleteScan() {
+  await run(
+    () => scanStore.deleteScan(props.scanId, deleteTransactions.value),
+    deleteTransactions.value,
+  );
+  deleteDialog.value = false;
 }
 
 async function confirmScan() {
@@ -272,6 +300,45 @@ async function confirmScan() {
 </script>
 
 <template>
+  <Dialog
+    v-model:visible="deleteDialog"
+    class="rounded-dialog"
+    :breakpoints="{ '501px': '90vw' }"
+    :modal="true"
+    :style="{ width: '400px' }"
+    header="Delete scan?"
+  >
+    <div class="flex flex-col gap-4">
+      <span>This will delete the scan and its photo.</span>
+      <div v-if="hasTransactions" class="flex items-center gap-2">
+        <Checkbox
+          v-model="deleteTransactions"
+          input-id="delete-scan-transactions"
+          binary
+          :disabled="submitting"
+        />
+        <label for="delete-scan-transactions" class="cursor-pointer">
+          Also delete the created transactions
+        </label>
+      </div>
+      <div class="flex flex-row gap-2">
+        <Button
+          class="outline-button flex-1"
+          label="Cancel"
+          :disabled="submitting"
+          @click="deleteDialog = false"
+        />
+        <Button
+          class="delete-button flex-1"
+          label="Delete"
+          :disabled="submitting"
+          :loading="submitting"
+          @click="deleteScan"
+        />
+      </div>
+    </div>
+  </Dialog>
+
   <ShowLoading v-if="!scan" :num-fields="5" />
 
   <div v-else class="flex flex-col gap-4 p-1">
@@ -457,7 +524,7 @@ async function confirmScan() {
           :loading="submitting"
           @click="confirmScan"
         />
-        <div v-if="canRetry || canReject" class="flex flex-row gap-2">
+        <div v-if="canManage" class="flex flex-row gap-2">
           <Button
             v-if="canRetry"
             class="outline-button flex-1"
@@ -471,6 +538,13 @@ async function confirmScan() {
             label="Reject"
             :disabled="submitting"
             @click="run(() => scanStore.rejectScan(scanId))"
+          />
+          <Button
+            v-if="canDelete"
+            class="delete-button flex-1"
+            label="Delete"
+            :disabled="submitting"
+            @click="openDelete"
           />
         </div>
       </BaseForm>
