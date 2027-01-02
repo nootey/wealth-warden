@@ -34,6 +34,12 @@ export const useReceiptScanStore = defineStore("receipt_scan", {
       const res = await apiClient.post(`${this.apiPrefix}/${id}/reject`);
       return res.data;
     },
+    async deleteScan(id: number, deleteTransactions: boolean) {
+      const res = await apiClient.delete(`${this.apiPrefix}/${id}`, {
+        params: { delete_transactions: deleteTransactions },
+      });
+      return res.data;
+    },
     async retryScan(id: number) {
       const res = await apiClient.post(`${this.apiPrefix}/${id}/retry`);
       return res.data;

@@ -47,6 +47,7 @@ func (suite *ReceiptScanHandlerTestSuite) SetupTest() {
 	handler.PublicRoutes(suite.router.Group("/receipt-scans"))
 	suite.router.GET("/receipt-scans/:id/photo", handler.GetReceiptScanPhoto)
 	suite.router.POST("/receipt-scans/:id/confirm", handler.ConfirmReceiptScan)
+	suite.router.DELETE("/receipt-scans/:id", handler.DeleteReceiptScan)
 }
 
 func (suite *ReceiptScanHandlerTestSuite) upload(field string, size int) *httptest.ResponseRecorder {
@@ -107,6 +108,18 @@ func (suite *ReceiptScanHandlerTestSuite) TestPhotoIsNotCachedOrSniffed() {
 	suite.Equal("image/png", w.Header().Get("Content-Type"))
 	suite.Equal("nosniff", w.Header().Get("X-Content-Type-Options"))
 	suite.Contains(w.Header().Get("Cache-Control"), "no-store")
+}
+
+func (suite *ReceiptScanHandlerTestSuite) TestDeleteKeepsTheTransactionsByDefault() {
+	for query, deleteTransactions := range map[string]bool{
+		"": false, "?delete_transactions=false": false, "?delete_transactions=true": true,
+	} {
+		suite.mockService.On("DeleteReceiptScan", mock.Anything, int64(123), int64(7), deleteTransactions).Return(nil).Once()
+
+		w := httptest.NewRecorder()
+		suite.router.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/receipt-scans/7"+query, nil))
+		suite.Equal(http.StatusOK, w.Code, query)
+	}
 }
 
 func (suite *ReceiptScanHandlerTestSuite) TestConfirmRejectsInvalidFields() {

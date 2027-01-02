@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -45,6 +46,20 @@ type ReceiptScan struct {
 	UpdatedAt      time.Time         `json:"updated_at"`
 
 	Items []ReceiptScanItem `gorm:"foreignKey:ScanID" json:"items,omitempty"`
+}
+
+// TransactionIDs needs the items to be loaded. Merged items share one transaction.
+func (s ReceiptScan) TransactionIDs() []int64 {
+	var ids []int64
+	if s.TransactionID != nil {
+		ids = append(ids, *s.TransactionID)
+	}
+	for _, item := range s.Items {
+		if item.TransactionID != nil && !slices.Contains(ids, *item.TransactionID) {
+			ids = append(ids, *item.TransactionID)
+		}
+	}
+	return ids
 }
 
 type ReceiptScanItem struct {

@@ -446,7 +446,7 @@ async function handleEmit(emitType: any) {
           <div
             class="flex flex-col w-full p-4 gap-4 rounded-2xl border border-line bg-card shadow-[var(--shadow-card)]"
           >
-            <ReceiptScansPaginated @confirmed="checkHasRecords" />
+            <ReceiptScansPaginated @transactions-changed="checkHasRecords" />
           </div>
         </div>
         <div v-else key="transfers" class="w-full">

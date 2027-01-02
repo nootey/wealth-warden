@@ -360,7 +360,7 @@ func (s *ReceiptScanServiceTestSuite) rememberShop() int64 {
 
 func (s *ReceiptScanServiceTestSuite) expenses() int64 {
 	var n int64
-	s.Require().NoError(s.TC.DB.Model(&models.Transaction{}).Where("user_id = ? AND direction = 'expense'", scanUserID).Count(&n).Error)
+	s.Require().NoError(s.TC.DB.Model(&models.Transaction{}).Where("user_id = ? AND direction = 'expense' AND deleted_at IS NULL", scanUserID).Count(&n).Error)
 	return n
 }
 
@@ -787,6 +787,55 @@ func (s *ReceiptScanServiceTestSuite) TestCleanUp() {
 	cleaned, err = service.CleanUpReceiptScans(s.Ctx)
 	s.Require().NoError(err)
 	s.Zero(cleaned, "a second run finds nothing")
+}
+
+func (s *ReceiptScanServiceTestSuite) TestDeleteReceiptScan() {
+	s.saveSettings(false)
+	service := s.TC.App.ReceiptScanService
+	s.invoicr.Result = s.withLines("6.00", line{"Soap", "1.00", nil}, line{"Bread", "2.00", nil}, line{"Milk", "3.00", nil})
+	confirmed := func() (models.ReceiptScan, []int64) {
+		scan := s.read()
+		items := s.items(scan)
+		s.Require().Len(items, 3)
+		return scan, s.confirmAll(scan, s.itemReq("6.00",
+			part("Soap", "1.00", &s.other, items[0].ID), part("Food", "5.00", &s.groceries, items[1].ID, items[2].ID)))
+	}
+	requireGone := func(scan models.ReceiptScan) {
+		_, err := service.FetchReceiptScanByID(s.Ctx, scanUserID, scan.ID)
+		s.Require().ErrorIs(err, services.ErrReceiptScanNotFound)
+		s.NoFileExists(filepath.Join(utils.ReceiptScanDir(scanUserID), scan.PhotoName))
+	}
+
+	kept, _ := confirmed()
+	s.Require().ErrorIs(service.DeleteReceiptScan(s.Ctx, scanUserID+1, kept.ID, true), services.ErrReceiptScanNotFound)
+	s.Require().NoError(service.DeleteReceiptScan(s.Ctx, scanUserID, kept.ID, false))
+	requireGone(kept)
+	s.Equal(int64(2), s.expenses(), "the transactions stay")
+
+	all, _ := confirmed()
+	s.Require().NoError(service.DeleteReceiptScan(s.Ctx, scanUserID, all.ID, true))
+	requireGone(all)
+	s.Equal(int64(2), s.expenses(), "only the transactions of this scan go")
+
+	for deletedBefore := 1; deletedBefore <= 2; deletedBefore++ {
+		scan, ids := confirmed()
+		for _, id := range ids[:deletedBefore] {
+			s.Require().NoError(s.TC.App.TransactionService.DeleteTransaction(s.Ctx, scanUserID, id))
+		}
+		s.Require().NoError(service.DeleteReceiptScan(s.Ctx, scanUserID, scan.ID, true), "%d deleted before", deletedBefore)
+		requireGone(scan)
+		s.Equal(int64(2), s.expenses())
+	}
+
+	active := s.start()
+	s.Require().ErrorIs(service.DeleteReceiptScan(s.Ctx, scanUserID, active.ID, false), services.ErrReceiptScanChanged, "queued")
+	s.step(active)
+	s.Require().ErrorIs(service.DeleteReceiptScan(s.Ctx, scanUserID, active.ID, false), services.ErrReceiptScanChanged, "processing")
+	s.FileExists(filepath.Join(utils.ReceiptScanDir(scanUserID), active.PhotoName))
+
+	s.Require().NoError(service.RejectReceiptScan(s.Ctx, scanUserID, active.ID))
+	s.Require().NoError(service.DeleteReceiptScan(s.Ctx, scanUserID, active.ID, false))
+	requireGone(active)
 }
 
 func (s *ReceiptScanServiceTestSuite) TestSettingsNeverReturnTheKey() {
